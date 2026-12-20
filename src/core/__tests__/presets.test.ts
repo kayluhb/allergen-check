@@ -5,10 +5,18 @@ const SEED_TERMS = presetTerms(['benzalkonium', 'propolis']);
 
 const run = (text: string, fragranceOn = true) => matchIngredients(text, SEED_TERMS, { fragranceOn });
 
-test('flags benzalkonium as definite and fragrance as a propolis check', () => {
+test('flags benzalkonium as definite and does not flag fragrance under propolis', () => {
   const m = run('Water, Glycerin, Benzalkonium Chloride, Fragrance');
   expect(m).toContainEqual(expect.objectContaining({ allergen: 'benzalkonium', level: 'definite', ingredient: 'Benzalkonium Chloride' }));
-  expect(m).toContainEqual(expect.objectContaining({ allergen: 'propolis', level: 'check', ingredient: 'Fragrance' }));
+  expect(m.some((x) => x.allergen === 'propolis')).toBe(false);
+});
+
+test('a fragrance ingredient is reported once, under fragrance only', () => {
+  const m = matchIngredients('Aqua, Glycerin, Parfum, Linalool', presetTerms(['propolis', 'fragrance']), { fragranceOn: true });
+  expect(m.map((x) => [x.allergen, x.term, x.level])).toEqual([
+    ['fragrance', 'parfum', 'definite'],
+    ['fragrance', 'linalool', 'check'],
+  ]);
 });
 
 test('conditioner quats are benzalkonium checks, not definite', () => {
@@ -33,8 +41,10 @@ test('no false hits on bacillus or benzoate', () => {
   expect(run('Aqua, Bacillus Ferment, Sodium Benzoate')).toEqual([]);
 });
 
-test('fragrance terms are skipped when the switch is off', () => {
-  expect(run('Water, Glycerin, Benzalkonium Chloride, Fragrance', false).some((x) => x.allergen === 'propolis')).toBe(false);
+test('fragrance cross-reactors are skipped when the switch is off; fragrance itself is not', () => {
+  const terms = presetTerms(['fragrance']);
+  expect(matchIngredients('Water, Parfum, Linalool', terms, { fragranceOn: false }).map((x) => x.term)).toEqual(['parfum']);
+  expect(matchIngredients('Water, Linalool', terms, { fragranceOn: true })).toHaveLength(1);
 });
 
 test('every preset term matches itself', () => {
