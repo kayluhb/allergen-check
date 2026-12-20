@@ -30,11 +30,11 @@ const summary = ({ verdict, matches }: CheckRecord) => {
   return VERDICT[verdict].label;
 };
 
-export function CheckRow({ check }: { check: CheckRecord }) {
+export function CheckRow({ check, dateField = 'createdAt' }: { check: CheckRecord; dateField?: 'createdAt' | 'updatedAt' }) {
   const v = VERDICT[check.verdict];
   const name = check.productName || fallbackName(check);
   const verdictText = summary(check);
-  const date = formatDate(check.createdAt);
+  const date = formatDate(dateField === 'updatedAt' ? (check.updatedAt ?? check.createdAt) : check.createdAt);
 
   return (
     <Pressable

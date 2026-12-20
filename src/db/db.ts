@@ -54,6 +54,9 @@ const MIGRATIONS = [
   CREATE TABLE sync_deletes (tbl TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY (tbl, uid));
   CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  `
+  CREATE INDEX checks_barcode ON checks (barcode);
+  `,
 ];
 
 /** SQL expression for a new row's sync id. */

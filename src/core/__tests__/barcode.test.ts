@@ -1,4 +1,17 @@
-import { barcodeCandidates, expandUpcE } from '../barcode';
+import { barcodeCandidates, canonicalBarcode, expandUpcE } from '../barcode';
+
+test('canonicalBarcode gives UPC-A and EAN-13 forms of one product the same key', () => {
+  expect(canonicalBarcode('0123456789012')).toBe('123456789012');
+  expect(canonicalBarcode('123456789012')).toBe('123456789012');
+});
+
+test('canonicalBarcode expands UPC-E to its UPC-A', () => {
+  expect(canonicalBarcode('04252614')).toBe('042100005264');
+});
+
+test('canonicalBarcode leaves non-zero EAN-13 as-is', () => {
+  expect(canonicalBarcode('8710522417379')).toBe('8710522417379');
+});
 
 test('d6 in 0-2', () => expect(expandUpcE('04252614')).toBe('042100005264'));
 test('d6 in 5-9', () => expect(expandUpcE('01234565')).toBe('012345000065'));

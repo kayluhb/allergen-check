@@ -52,7 +52,7 @@ export default function Paste() {
         label="Product name (optional)"
         value={productName}
         onChangeText={setProductName}
-        placeholder="So you can find it in History"
+        placeholder="So you can find it in Products"
         autoCapitalize="words"
         returnKeyType="next"
       />

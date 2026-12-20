@@ -97,7 +97,7 @@ export default function Result() {
   if (check === null) {
     return (
       <Screen footer={<Button title="Back to home" onPress={() => router.dismissTo('/')} />}>
-        <Notice title="This check no longer exists">It may have been deleted from your history.</Notice>
+        <Notice title="This product no longer exists">It may have been deleted from your products.</Notice>
       </Screen>
     );
   }
@@ -105,33 +105,37 @@ export default function Result() {
   const recheck = async () => {
     setBusy(true);
     try {
-      const newId = await checkAndSave({
-        source: check.source,
-        ingredientsText: check.ingredientsText,
-        barcode: check.barcode,
-        productName: check.productName,
-        brand: check.brand,
-        photoPath: check.photoPath,
-      });
-      router.replace(`/result/${newId}`);
+      await checkAndSave(
+        {
+          source: check.source,
+          ingredientsText: check.ingredientsText,
+          barcode: check.barcode,
+          productName: check.productName,
+          brand: check.brand,
+          photoPath: check.photoPath,
+        },
+        check.id,
+      );
+      reload();
       toast('Checked again with your current allergen list');
     } catch (e) {
       toast(`Re-check failed: ${(e as Error).message}`);
+    } finally {
       setBusy(false);
     }
   };
 
   const remove = async () => {
     const ok = await confirm({
-      title: 'Delete this check?',
-      message: 'It will be removed from your history, along with its label photo.',
-      confirmLabel: 'Delete check',
+      title: 'Delete this product?',
+      message: 'It will be removed from your products, along with its label photo.',
+      confirmLabel: 'Delete product',
       destructive: true,
     });
     if (!ok) return;
     await deleteCheck(check.id!);
     router.dismissTo('/');
-    toast('Check deleted');
+    toast('Product deleted');
   };
 
   const saveProduct = async () => {
