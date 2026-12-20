@@ -3,12 +3,10 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CheckRecord } from '../core/types';
-import { colors, radius, space, VERDICT } from './theme';
-
-const TILE = 40;
+import { colors, space, VERDICT } from './theme';
 
 /** Where the row's text starts, so dividers between rows can line up with it. */
-export const CHECK_ROW_INSET = space.lg + TILE + space.md;
+export const CHECK_ROW_INSET = space.lg;
 
 const formatDate = (iso: string) => {
   const date = new Date(iso);
@@ -43,9 +41,6 @@ export function CheckRow({ check, dateField = 'createdAt' }: { check: CheckRecor
       onPress={() => router.push(`/result/${check.id}`)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <View style={[styles.tile, { backgroundColor: v.tint }]}>
-        <Ionicons name={v.icon} size={22} color={v.color} />
-      </View>
       <View style={styles.body}>
         <Text style={styles.name} numberOfLines={1}>
           {name}
@@ -66,7 +61,6 @@ export function CheckRow({ check, dateField = 'createdAt' }: { check: CheckRecor
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, minHeight: 64, backgroundColor: colors.surface },
   pressed: { backgroundColor: colors.sunken },
-  tile: { width: TILE, height: TILE, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, gap: 2 },
   name: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: colors.text },
   brand: { fontSize: 14, fontWeight: '400', color: colors.muted },
