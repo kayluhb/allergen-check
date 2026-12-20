@@ -82,6 +82,34 @@ library, change permissions, or edit plugins in `app.json`. The app uses
 code matches. If an update needs native changes, it won't install on an older
 build, and the app won't crash.
 
+## Website sync
+
+`web/` is a Cloudflare Worker that keeps a copy of your history, allergen list,
+saved products and settings in a D1 database, and serves a website for seeing
+and editing them on a computer. Edits on either side sync both ways: the newer
+edit wins, and a delete always wins. Label photos and the Gemini key stay on
+the phone.
+
+The phone syncs on launch, when it comes back to the foreground, and a few
+seconds after any change. The website refreshes every 30 seconds and when you
+switch back to its tab. To connect the phone, go to Settings → Website sync and
+enter the site's address and the access token.
+
+The access token is the Worker secret `SYNC_TOKEN`. It's kept in
+`~/.config/allergen-check/secrets.env`, outside the repo.
+
+```bash
+cd web
+npm install
+npm run check           # types, lint, formatting
+npm test                # sync API tests against a local D1
+npm run db:migrate      # apply migrations/ to the remote D1 database
+npx cf deploy --secrets-file ~/.config/allergen-check/secrets.env
+```
+
+For local development, put `SYNC_TOKEN=<anything>` in `web/.dev.vars`, run
+`npm run db:migrate:local`, then run `npx cf dev`.
+
 ## Development
 
 ```bash

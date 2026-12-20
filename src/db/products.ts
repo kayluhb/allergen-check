@@ -1,5 +1,5 @@
 import { barcodeCandidates } from '../core/barcode';
-import { getDb } from './db';
+import { getDb, notifyLocalChange, now } from './db';
 
 export type CachedProduct = {
   barcode: string;
@@ -37,7 +37,8 @@ export async function getCachedProduct(barcode: string): Promise<(CachedProduct 
 /** Renames a cached product so later scans of the barcode show the new name. No-op if it isn't cached. */
 export async function renameCachedProduct(barcode: string, productName: string | null): Promise<void> {
   const db = await getDb();
-  await db.runAsync('UPDATE products_cache SET product_name = ? WHERE barcode = ?', [productName, barcode]);
+  await db.runAsync('UPDATE products_cache SET product_name = ?, updated_at = ?, dirty = 1 WHERE barcode = ?', [productName, now(), barcode]);
+  notifyLocalChange();
 }
 
 export async function cacheProduct(p: CachedProduct): Promise<void> {
@@ -45,6 +46,7 @@ export async function cacheProduct(p: CachedProduct): Promise<void> {
   await db.runAsync(
     `INSERT OR REPLACE INTO products_cache (barcode, product_name, brand, ingredients_text, source, updated_at)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [p.barcode, p.productName, p.brand, p.ingredientsText, p.source, new Date().toISOString()],
+    [p.barcode, p.productName, p.brand, p.ingredientsText, p.source, now()],
   );
+  notifyLocalChange();
 }

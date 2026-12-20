@@ -36,7 +36,49 @@ const MIGRATIONS = [
   );
   CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  `
+  ALTER TABLE checks ADD COLUMN uid TEXT;
+  ALTER TABLE checks ADD COLUMN updated_at TEXT;
+  ALTER TABLE checks ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+  UPDATE checks SET uid = lower(hex(randomblob(16))), updated_at = created_at;
+  CREATE UNIQUE INDEX checks_uid ON checks (uid);
+  ALTER TABLE allergen_terms ADD COLUMN uid TEXT;
+  ALTER TABLE allergen_terms ADD COLUMN updated_at TEXT;
+  ALTER TABLE allergen_terms ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+  UPDATE allergen_terms SET uid = lower(hex(randomblob(16))), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+  CREATE UNIQUE INDEX allergen_terms_uid ON allergen_terms (uid);
+  ALTER TABLE products_cache ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE settings ADD COLUMN updated_at TEXT;
+  ALTER TABLE settings ADD COLUMN dirty INTEGER NOT NULL DEFAULT 1;
+  UPDATE settings SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+  CREATE TABLE sync_deletes (tbl TEXT NOT NULL, uid TEXT NOT NULL, PRIMARY KEY (tbl, uid));
+  CREATE TABLE sync_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];
+
+/** SQL expression for a new row's sync id. */
+export const NEW_UID = 'lower(hex(randomblob(16)))';
+
+export const now = () => new Date().toISOString();
+
+type Listener = () => void;
+const localListeners = new Set<Listener>();
+const remoteListeners = new Set<Listener>();
+
+const subscribe = (set: Set<Listener>) => (fn: Listener) => {
+  set.add(fn);
+  return () => {
+    set.delete(fn);
+  };
+};
+
+/** Fires after any local write that sync should upload. */
+export const onLocalChange = subscribe(localListeners);
+export const notifyLocalChange = () => localListeners.forEach((fn) => fn());
+
+/** Fires after sync applies changes made elsewhere, so open screens can reload. */
+export const onRemoteChange = subscribe(remoteListeners);
+export const notifyRemoteChange = () => remoteListeners.forEach((fn) => fn());
 
 async function migrate(db: SQLiteDatabase) {
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');

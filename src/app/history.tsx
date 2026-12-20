@@ -8,6 +8,7 @@ import type { CheckRecord, Verdict } from '../core/types';
 import { listChecks } from '../db/checks';
 import { CHECK_ROW_INSET, CheckRow } from '../ui/CheckRow';
 import { colors, radius, space, type, VERDICT } from '../ui/theme';
+import { useRemoteRefresh } from '../useRemoteRefresh';
 
 const FILTERS: (Verdict | 'all')[] = ['all', 'contains', 'check', 'unknown', 'clear'];
 
@@ -17,11 +18,11 @@ export default function History() {
   const [filter, setFilter] = useState<Verdict | 'all'>('all');
   const [checks, setChecks] = useState<CheckRecord[] | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      listChecks({ query }).then(setChecks);
-    }, [query]),
-  );
+  const reload = useCallback(() => {
+    listChecks({ query }).then(setChecks);
+  }, [query]);
+  useFocusEffect(reload);
+  useRemoteRefresh(reload);
 
   const shown = checks?.filter((c) => filter === 'all' || c.verdict === filter) ?? [];
   const filtering = Boolean(query.trim()) || filter !== 'all';

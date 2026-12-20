@@ -1,10 +1,14 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
+import { startAutoSync } from '../sync/sync';
 import { FeedbackProvider } from '../ui/Feedback';
 import { colors } from '../ui/theme';
 
 export default function RootLayout() {
+  useEffect(() => startAutoSync(), []);
+
   return (
     <FeedbackProvider>
       <StatusBar style="dark" />

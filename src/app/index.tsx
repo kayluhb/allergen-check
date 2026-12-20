@@ -8,6 +8,7 @@ import type { CheckRecord } from '../core/types';
 import { listChecks } from '../db/checks';
 import { listTerms } from '../db/terms';
 import { CHECK_ROW_INSET, CheckRow } from '../ui/CheckRow';
+import { useRemoteRefresh } from '../useRemoteRefresh';
 import { Group } from '../ui/Group';
 import { colors, radius, space, type, type IconName } from '../ui/theme';
 
@@ -30,12 +31,12 @@ export default function Home() {
   const [recent, setRecent] = useState<CheckRecord[] | null>(null);
   const [hasAllergens, setHasAllergens] = useState(true);
 
-  useFocusEffect(
-    useCallback(() => {
-      listChecks({ limit: RECENT_COUNT }).then(setRecent);
-      listTerms().then((terms) => setHasAllergens(terms.length > 0));
-    }, []),
-  );
+  const reload = useCallback(() => {
+    listChecks({ limit: RECENT_COUNT }).then(setRecent);
+    listTerms().then((terms) => setHasAllergens(terms.length > 0));
+  }, []);
+  useFocusEffect(reload);
+  useRemoteRefresh(reload);
 
   return (
     <ScrollView
