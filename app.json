@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "Allergen Check",
+    "slug": "allergen-check",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#1A4D8F",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.kayluhb.allergencheck",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allergen Check uses the camera to scan barcodes and photograph ingredient labels.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allergen Check uses the camera to photograph ingredient labels.",
+          "microphonePermission": false
+        }
+      ]
+    ],
+    "scheme": "allergencheck",
+    "owner": "kayluhb",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "955d4246-f411-418b-a86a-9f68d36994ab"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/955d4246-f411-418b-a86a-9f68d36994ab"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    }
+  }
+}
