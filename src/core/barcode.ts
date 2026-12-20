@@ -35,3 +35,19 @@ export function expandUpcE(code: string): string | null {
   if (parts.check !== null && parts.check !== check) return null;
   return first11 + check;
 }
+
+const UPC_A_LENGTH = 12;
+const EAN_13_LENGTH = 13;
+
+/**
+ * All plausible barcode representations to try against caches and product databases:
+ * raw code, UPC-E expanded to UPC-A, UPC-A zero-padded to EAN-13, and zero-prefixed EAN-13 stripped to UPC-A.
+ */
+export function barcodeCandidates(code: string): string[] {
+  const upcA =
+    expandUpcE(code) ??
+    (code.length === UPC_A_LENGTH ? code : null) ??
+    (code.length === EAN_13_LENGTH && code.startsWith('0') ? code.slice(1) : null);
+  const candidates = [code, upcA, upcA && `0${upcA}`].filter((c): c is string => Boolean(c));
+  return [...new Set(candidates)];
+}
