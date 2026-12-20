@@ -176,21 +176,22 @@ function CheckDetail({
 	data: Data;
 	onClose: () => void;
 }) {
-	const [nameDraft, setNameDraft] = useState<string | null>(null);
+	const [editDraft, setEditDraft] = useState<{ productName: string; brand: string } | null>(null);
 
-	/** Matches the app: a new name applies to every check of the barcode and to future scans of it. */
+	/** Matches the app: a new name/brand applies to every check of the barcode and to future scans of it. */
 	const rename = async (e: FormEvent) => {
 		e.preventDefault();
-		const productName = nameDraft?.trim() || null;
-		setNameDraft(null);
-		if (productName === check.productName) return;
+		const productName = editDraft?.productName.trim() || null;
+		const brand = editDraft?.brand.trim() || null;
+		setEditDraft(null);
+		if (productName === check.productName && brand === check.brand) return;
 		const updatedAt = now();
 		const checks = [...data.checks.values()]
 			.filter((c) => c.uid === check.uid || (check.barcode && c.barcode === check.barcode))
-			.map((c) => ({ ...c, productName, updatedAt }));
+			.map((c) => ({ ...c, productName, brand, updatedAt }));
 		const product = check.barcode ? data.products.get(check.barcode) : undefined;
 		await store
-			.save({ checks, products: product ? [{ ...product, productName, updatedAt }] : [] })
+			.save({ checks, products: product ? [{ ...product, productName, brand, updatedAt }] : [] })
 			.catch(() => {});
 	};
 
@@ -220,12 +221,14 @@ function CheckDetail({
 			</div>
 
 			<header className="product">
-				{nameDraft === null ? (
+				{editDraft === null ? (
 					<h1>
 						<button
 							className="rename"
-							onClick={() => setNameDraft(check.productName ?? "")}
-							title="Edit product name"
+							onClick={() =>
+								setEditDraft({ productName: check.productName ?? "", brand: check.brand ?? "" })
+							}
+							title="Edit product"
 						>
 							{check.productName || "Unnamed product"}
 							<span className="rename-hint">Edit</span>
@@ -234,15 +237,22 @@ function CheckDetail({
 				) : (
 					<form className="rename-form" onSubmit={rename}>
 						<input
-							value={nameDraft}
-							onChange={(e) => setNameDraft(e.target.value)}
+							value={editDraft.productName}
+							onChange={(e) => setEditDraft({ ...editDraft, productName: e.target.value })}
 							placeholder="Unnamed product"
 							autoCapitalize="words"
 							autoFocus
 							aria-label="Product name"
 						/>
+						<input
+							value={editDraft.brand}
+							onChange={(e) => setEditDraft({ ...editDraft, brand: e.target.value })}
+							placeholder="Brand (optional)"
+							autoCapitalize="words"
+							aria-label="Brand"
+						/>
 						<button className="button primary">Save</button>
-						<button type="button" className="button" onClick={() => setNameDraft(null)}>
+						<button type="button" className="button" onClick={() => setEditDraft(null)}>
 							Cancel
 						</button>
 						{check.barcode ? (
@@ -252,7 +262,7 @@ function CheckDetail({
 						) : null}
 					</form>
 				)}
-				{check.brand ? <p className="brand-name">{check.brand}</p> : null}
+				{editDraft === null && check.brand ? <p className="brand-name">{check.brand}</p> : null}
 				<p className="muted small">
 					{formatDate(check.createdAt)}, {SOURCE_LABEL[check.source].toLowerCase()}
 					{check.barcode ? `, barcode ${check.barcode}` : ""}

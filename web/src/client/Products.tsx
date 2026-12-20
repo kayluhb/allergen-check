@@ -10,7 +10,7 @@ const SOURCE: Record<ProductWire["source"], string> = {
 };
 
 export function Products({ store, data }: { store: Store; data: Data }) {
-	const [editing, setEditing] = useState<{ barcode: string; name: string } | null>(null);
+	const [editing, setEditing] = useState<{ barcode: string; name: string; brand: string } | null>(null);
 	const products = [...data.products.values()].sort((a, b) =>
 		b.updatedAt.localeCompare(a.updatedAt),
 	);
@@ -21,13 +21,14 @@ export function Products({ store, data }: { store: Store; data: Data }) {
 		if (!editing) return;
 		const product = data.products.get(editing.barcode);
 		const productName = editing.name.trim() || null;
+		const brand = editing.brand.trim() || null;
 		setEditing(null);
-		if (!product || productName === product.productName) return;
+		if (!product || (productName === product.productName && brand === product.brand)) return;
 		const updatedAt = now();
 		const checks = [...data.checks.values()]
 			.filter((c) => c.barcode === product.barcode)
-			.map((c) => ({ ...c, productName, updatedAt }));
-		store.save({ products: [{ ...product, productName, updatedAt }], checks }).catch(() => {});
+			.map((c) => ({ ...c, productName, brand, updatedAt }));
+		store.save({ products: [{ ...product, productName, brand, updatedAt }], checks }).catch(() => {});
 	};
 
 	return (
@@ -62,9 +63,18 @@ export function Products({ store, data }: { store: Store; data: Data }) {
 											<input
 												value={editing.name}
 												onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+												placeholder="Unnamed product"
 												autoCapitalize="words"
 												autoFocus
 												aria-label="Product name"
+												onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+											/>
+											<input
+												value={editing.brand}
+												onChange={(e) => setEditing({ ...editing, brand: e.target.value })}
+												placeholder="Brand"
+												autoCapitalize="words"
+												aria-label="Brand"
 												onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
 											/>
 											<button className="button primary">Save</button>
@@ -72,7 +82,13 @@ export function Products({ store, data }: { store: Store; data: Data }) {
 									) : (
 										<button
 											className="rename"
-											onClick={() => setEditing({ barcode: p.barcode, name: p.productName ?? "" })}
+											onClick={() =>
+												setEditing({
+													barcode: p.barcode,
+													name: p.productName ?? "",
+													brand: p.brand ?? "",
+												})
+											}
 										>
 											<span>
 												{p.productName || "Unnamed product"}

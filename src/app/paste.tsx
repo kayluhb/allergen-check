@@ -10,6 +10,7 @@ import { TextField } from '../ui/TextField';
 export default function Paste() {
   const [ingredients, setIngredients] = useState('');
   const [productName, setProductName] = useState('');
+  const [brand, setBrand] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -17,7 +18,12 @@ export default function Paste() {
     setBusy(true);
     setError(null);
     try {
-      const id = await checkAndSave({ source: 'text', ingredientsText: ingredients, productName: productName.trim() || null });
+      const id = await checkAndSave({
+        source: 'text',
+        ingredientsText: ingredients,
+        productName: productName.trim() || null,
+        brand: brand.trim() || null,
+      });
       router.replace(`/result/${id}`);
     } catch (e) {
       setError((e as Error).message);
@@ -47,6 +53,14 @@ export default function Paste() {
         value={productName}
         onChangeText={setProductName}
         placeholder="So you can find it in History"
+        autoCapitalize="words"
+        returnKeyType="next"
+      />
+      <TextField
+        label="Brand (optional)"
+        value={brand}
+        onChangeText={setBrand}
+        placeholder="Manufacturer or brand"
         autoCapitalize="words"
         returnKeyType="done"
       />

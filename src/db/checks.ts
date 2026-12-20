@@ -61,12 +61,12 @@ export async function getCheck(id: number): Promise<CheckRecord | null> {
   return row ? fromRow(row) : null;
 }
 
-/** Renames the check and every other check of the same barcode. */
-export async function renameCheck(id: number, productName: string | null): Promise<void> {
+/** Updates the product name and brand on the check and every other check of the same barcode. */
+export async function renameCheck(id: number, productName: string | null, brand: string | null): Promise<void> {
   const db = await getDb();
   await db.runAsync(
-    'UPDATE checks SET product_name = ?, updated_at = ?, dirty = 1 WHERE id = ? OR barcode = (SELECT barcode FROM checks WHERE id = ?)',
-    [productName, now(), id, id],
+    'UPDATE checks SET product_name = ?, brand = ?, updated_at = ?, dirty = 1 WHERE id = ? OR barcode = (SELECT barcode FROM checks WHERE id = ?)',
+    [productName, brand, now(), id, id],
   );
   notifyLocalChange();
 }

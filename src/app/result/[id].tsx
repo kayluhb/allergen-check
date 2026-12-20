@@ -85,7 +85,7 @@ export default function Result() {
   const { confirm, toast } = useFeedback();
   const [check, setCheck] = useState<CheckRecord | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<{ productName: string; brand: string } | null>(null);
 
   const reload = useCallback(() => {
     getCheck(Number(id)).then(setCheck);
@@ -134,14 +134,15 @@ export default function Result() {
     toast('Check deleted');
   };
 
-  const saveName = async () => {
-    const productName = nameDraft?.trim() || null;
-    setNameDraft(null);
-    if (productName === check.productName) return;
-    await renameCheck(check.id!, productName);
-    if (check.barcode) await renameCachedProduct(check.barcode, productName);
-    setCheck({ ...check, productName });
-    toast('Name updated');
+  const saveProduct = async () => {
+    const productName = editDraft?.productName.trim() || null;
+    const brand = editDraft?.brand.trim() || null;
+    setEditDraft(null);
+    if (productName === check.productName && brand === check.brand) return;
+    await renameCheck(check.id!, productName, brand);
+    if (check.barcode) await renameCachedProduct(check.barcode, productName, brand);
+    setCheck({ ...check, productName, brand });
+    toast('Product updated');
   };
 
   const definite = check.matches.filter((m) => m.level === 'definite');
@@ -173,8 +174,8 @@ export default function Result() {
       <View style={styles.product}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Product name: ${check.productName || 'Unnamed product'}. Edit name`}
-          onPress={() => setNameDraft(check.productName ?? '')}
+          accessibilityLabel={`Product: ${check.productName || 'Unnamed product'}${check.brand ? `, ${check.brand}` : ''}. Edit product`}
+          onPress={() => setEditDraft({ productName: check.productName ?? '', brand: check.brand ?? '' })}
           style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]}
         >
           <Text style={[type.title, styles.flexShrink]}>{check.productName || 'Unnamed product'}</Text>
@@ -234,20 +235,28 @@ export default function Result() {
         </View>
       </View>
 
-      <Sheet visible={nameDraft !== null} onClose={() => setNameDraft(null)}>
-        <Text style={type.title}>Edit product name</Text>
+      <Sheet visible={editDraft !== null} onClose={() => setEditDraft(null)}>
+        <Text style={type.title}>Edit product</Text>
         <TextField
           label="Product name"
-          value={nameDraft ?? ''}
-          onChangeText={setNameDraft}
+          value={editDraft?.productName ?? ''}
+          onChangeText={(productName) => setEditDraft((d) => (d ? { ...d, productName } : d))}
           placeholder="Unnamed product"
+          autoCapitalize="words"
+          returnKeyType="next"
+          autoFocus
+        />
+        <TextField
+          label="Brand"
+          value={editDraft?.brand ?? ''}
+          onChangeText={(brand) => setEditDraft((d) => (d ? { ...d, brand } : d))}
+          placeholder="Optional"
           hint={check.barcode ? 'Applies to every check of this barcode, including future scans.' : undefined}
           autoCapitalize="words"
           returnKeyType="done"
-          onSubmitEditing={saveName}
-          autoFocus
+          onSubmitEditing={saveProduct}
         />
-        <Button title="Save" icon="checkmark" onPress={saveName} />
+        <Button title="Save" icon="checkmark" onPress={saveProduct} />
       </Sheet>
     </Screen>
   );
