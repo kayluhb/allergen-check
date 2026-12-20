@@ -17,7 +17,7 @@ import { useRemoteRefresh } from '../useRemoteRefresh';
 
 const PRIVACY_NOTE = "On Google's free tier, photos and text you send to Gemini may be used by Google to improve its products.";
 const FRAGRANCE_HELP =
-  "Flags fragrance cross-reactors (such as balsam of Peru and cinnamates) as 'check' for allergens that list them, like propolis. Ask your dermatologist whether you need these.";
+  "Flags fragrance cross-reactors (such as linalool, limonene and cinnamates) as 'check' under Fragrance. Ask your dermatologist whether you need these.";
 const KEY_URL = 'https://aistudio.google.com/apikey';
 
 /** The listed models, plus a previously saved one that is no longer listed so it stays visible. */
