@@ -49,6 +49,17 @@ const UPSERT = {
 		WHERE deleted = 0 AND uid IN (SELECT value FROM json_each(?1))`,
 } satisfies Record<keyof Changes, string>;
 
+const DEDUPE_TERMS = `
+	UPDATE allergen_terms SET deleted = 1, rev = ${REV}, updated_at = ?1
+	WHERE deleted = 0 AND EXISTS (
+		SELECT 1 FROM allergen_terms other
+		WHERE other.deleted = 0
+			AND lower(other.allergen) = lower(allergen_terms.allergen)
+			AND lower(other.term) = lower(allergen_terms.term)
+			AND (other.updated_at > allergen_terms.updated_at
+				OR (other.updated_at = allergen_terms.updated_at AND other.uid > allergen_terms.uid))
+	)`;
+
 type CheckRow = {
 	uid: string;
 	created_at: string;
@@ -115,6 +126,7 @@ export async function sync(db: D1Database, { since, changes }: SyncRequest): Pro
 			? db.prepare(UPSERT[key]).bind(rows, deletedAt)
 			: db.prepare(UPSERT[key]).bind(rows);
 	});
+	const dedupe = changes.terms.length > 0 ? [db.prepare(DEDUPE_TERMS).bind(deletedAt)] : [];
 	const reads = [
 		db.prepare("SELECT value FROM meta WHERE key = 'rev'"),
 		db.prepare("SELECT * FROM checks WHERE rev > ?").bind(since),
@@ -125,7 +137,7 @@ export async function sync(db: D1Database, { since, changes }: SyncRequest): Pro
 	const bump = writes.length
 		? [db.prepare("UPDATE meta SET value = value + 1 WHERE key = 'rev'")]
 		: [];
-	const results = await db.batch([...bump, ...writes, ...reads]);
+	const results = await db.batch([...bump, ...writes, ...dedupe, ...reads]);
 	const [revRows, checks, terms, products, settings] = results.slice(-reads.length) as [
 		D1Result<{ value: number }>,
 		D1Result<CheckRow>,
