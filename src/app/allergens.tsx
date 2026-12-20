@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ALLERGEN_PRESETS, allergenName, presetTerms } from '../core/presets';
 import type { AllergenTerm, Level } from '../core/types';
-import { addTerm, addTerms, deleteTerm, listTerms, updateTerm } from '../db/terms';
+import { addTerm, addTerms, deleteAllergen, deleteTerm, listTerms, updateTerm } from '../db/terms';
 import { Button } from '../ui/Button';
 import { useFeedback } from '../ui/Feedback';
 import { Group } from '../ui/Group';
@@ -106,6 +106,27 @@ export default function Allergens() {
     });
   };
 
+  const removeAllergen = async (allergen: string) => {
+    const name = allergenName(allergen);
+    const allergenTerms = terms.filter((t) => t.allergen === allergen);
+    const ok = await confirm({
+      title: `Remove ${name}?`,
+      message: `This removes all ${allergenTerms.length} ${allergenTerms.length === 1 ? 'term' : 'terms'} under ${name}.`,
+      confirmLabel: 'Remove',
+      destructive: true,
+    });
+    if (!ok) return;
+    await deleteAllergen(allergen);
+    reload();
+    toast(`Removed ${name}.`, {
+      actionLabel: 'Undo',
+      onAction: async () => {
+        await addTerms(allergenTerms);
+        reload();
+      },
+    });
+  };
+
   const addPreset = async (id: string) => {
     await addTerms(presetTerms([id]));
     reload();
@@ -142,10 +163,21 @@ export default function Allergens() {
           key={allergen}
           title={allergenName(allergen).charAt(0).toUpperCase() + allergenName(allergen).slice(1)}
           action={
-            <Pressable accessibilityRole="button" onPress={() => openDraft(allergen)} hitSlop={8} style={styles.addTerm}>
-              <Ionicons name="add" size={18} color={colors.primary} />
-              <Text style={styles.addTermText}>Add term</Text>
-            </Pressable>
+            <View style={styles.groupActions}>
+              <Pressable accessibilityRole="button" onPress={() => openDraft(allergen)} hitSlop={8} style={styles.addTerm}>
+                <Ionicons name="add" size={18} color={colors.primary} />
+                <Text style={styles.addTermText}>Add term</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${allergenName(allergen)}`}
+                onPress={() => removeAllergen(allergen)}
+                hitSlop={8}
+                style={styles.removeAllergen}
+              >
+                <Text style={styles.removeAllergenText}>Remove</Text>
+              </Pressable>
+            </View>
           }
         >
           {LEVELS.flatMap((level) => terms.filter((t) => t.allergen === allergen && t.level === level)).map((t) => (
@@ -244,8 +276,11 @@ const styles = StyleSheet.create({
   levelPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 10 },
   levelText: { fontSize: 13, fontWeight: '700' },
   remove: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  groupActions: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   addTerm: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
   addTermText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+  removeAllergen: { paddingVertical: 4 },
+  removeAllergenText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
   field: { gap: space.sm },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: colors.sunken },
