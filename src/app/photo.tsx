@@ -1,8 +1,9 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { extractTextFromImage, isSupported as onDeviceOcrSupported } from 'expo-text-extractor';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
+import { ActivityIndicator, Image, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { checkAndSave } from '../checkAndSave';
 import { ocrBlocksToText } from '../core/ocrText';
@@ -12,33 +13,41 @@ import { getApiKey } from '../secure';
 import { extractLabel } from '../services/gemini';
 import { discardLabelPhoto, prepareLabelPhoto } from '../services/labelPhoto';
 import { Button } from '../ui/Button';
-import { colors } from '../ui/theme';
+import { Notice } from '../ui/Notice';
+import { Screen } from '../ui/Screen';
+import { TextField } from '../ui/TextField';
+import { colors, radius, space, type } from '../ui/theme';
 
 type Params = { barcode?: string; productName?: string; brand?: string };
 
 type Reader = 'phone' | 'gemini';
-type Photo = { path: string; base64: string };
+type LabelPhoto = { path: string; base64: string };
 
 type Stage =
   | { kind: 'pick' }
-  | ({ kind: 'reading'; by: Reader } & Photo)
-  | ({ kind: 'illegible' } & Photo)
-  | ({ kind: 'failed'; message: string } & Photo)
-  | ({ kind: 'review'; by: Reader } & Photo);
+  | ({ kind: 'reading'; by: Reader } & LabelPhoto)
+  | ({ kind: 'illegible' } & LabelPhoto)
+  | ({ kind: 'failed'; message: string } & LabelPhoto)
+  | ({ kind: 'review'; by: Reader } & LabelPhoto);
 
 const READER_NOTE: Record<Reader, string> = {
-  phone: 'Read on your phone. Check it against the label.',
-  gemini: 'Read by Gemini. Check it against the label.',
+  phone: 'Read on your phone. Compare this with the label and fix anything that was misread.',
+  gemini: 'Read by Gemini. Compare this with the label and fix anything that was misread.',
 };
+
+type Problem = { title: string; message: string; openSettings?: boolean };
 
 // allowsEditing opens Android's crop screen so only the ingredient list is sent: less noise, smaller upload.
 const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, quality: 1 };
+
+const TIPS = ['Crop to just the ingredient list', 'Fill the frame and keep it sharp', 'Tilt away from glare on shiny packaging'];
 
 export default function Photo() {
   const params = useLocalSearchParams<Params>();
   const barcode = params.barcode || null;
   const [hasKey, setHasKey] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: 'pick' });
+  const [problem, setProblem] = useState<Problem | null>(null);
   const [ingredients, setIngredients] = useState('');
   const [productName, setProductName] = useState(params.productName ?? '');
   const [brand, setBrand] = useState(params.brand ?? '');
@@ -50,8 +59,9 @@ export default function Photo() {
     }, []),
   );
 
-  const readWithGemini = async ({ path, base64 }: Photo) => {
+  const readWithGemini = async ({ path, base64 }: LabelPhoto) => {
     const photo = { path, base64 };
+    setProblem(null);
     setStage({ kind: 'reading', by: 'gemini', ...photo });
     try {
       const apiKey = await getApiKey();
@@ -68,9 +78,10 @@ export default function Photo() {
   };
 
   /** On-device ML Kit first: free, offline, no rate limits. Gemini only when the phone finds no text. */
-  const readOnPhone = async ({ path, base64 }: Photo) => {
+  const readOnPhone = async ({ path, base64 }: LabelPhoto) => {
     const photo = { path, base64 };
     if (!onDeviceOcrSupported) return readWithGemini(photo);
+    setProblem(null);
     setStage({ kind: 'reading', by: 'phone', ...photo });
     try {
       const text = ocrBlocksToText(await extractTextFromImage(photo.path));
@@ -83,9 +94,16 @@ export default function Photo() {
   };
 
   const pick = async (fromCamera: boolean) => {
+    setProblem(null);
     if (fromCamera) {
       const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return Alert.alert('Camera permission needed', 'Allow camera access to photograph labels.');
+      if (!perm.granted) {
+        return setProblem({
+          title: 'Camera access is off',
+          message: perm.canAskAgain ? 'Allow camera access to photograph labels.' : 'Turn on camera access for Allergen Check in your phone settings.',
+          openSettings: !perm.canAskAgain,
+        });
+      }
     }
     const result = fromCamera ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS) : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
     if (result.canceled || !result.assets[0]) return;
@@ -94,99 +112,152 @@ export default function Photo() {
       const photo = await prepareLabelPhoto(result.assets[0]);
       await readOnPhone(photo);
     } catch (e) {
-      Alert.alert("Couldn't use that photo", (e as Error).message);
+      setStage({ kind: 'pick' });
+      setProblem({ title: "Couldn't use that photo", message: (e as Error).message });
     }
   };
 
   const check = async () => {
     if (stage.kind !== 'review') return;
     setBusy(true);
+    setProblem(null);
     try {
       const fields = { productName: productName.trim() || null, brand: brand.trim() || null, ingredientsText: ingredients };
       if (barcode) await cacheProduct({ barcode, ...fields, source: 'photo' });
       const id = await checkAndSave({ source: 'photo', barcode, photoPath: stage.path, ...fields });
       router.replace(`/result/${id}`);
     } catch (e) {
-      Alert.alert('Check failed', (e as Error).message);
+      setProblem({ title: "Couldn't run the check", message: (e as Error).message });
       setBusy(false);
     }
   };
 
+  const retake = () => {
+    if ('path' in stage) discardLabelPhoto(stage.path);
+    setStage({ kind: 'pick' });
+  };
+
   const pickButtons = (
     <>
-      <Button title="Take photo" onPress={() => pick(true)} />
-      <Button title="Choose photo" variant="secondary" onPress={() => pick(false)} />
+      <Button title="Take photo" icon="camera" onPress={() => pick(true)} />
+      <Button title="Choose from gallery" icon="images-outline" variant="secondary" onPress={() => pick(false)} />
     </>
   );
 
+  const footer =
+    stage.kind === 'review' ? (
+      <>
+        <Button title="Check ingredients" icon="shield-checkmark-outline" onPress={check} busy={busy} disabled={!ingredients.trim()} />
+        {stage.by === 'phone' && hasKey ? (
+          <Button title="Read with Gemini instead" variant="secondary" onPress={() => readWithGemini(stage)} />
+        ) : null}
+        <Button title="Retake photo" variant="ghost" onPress={retake} />
+      </>
+    ) : stage.kind === 'failed' ? (
+      <>
+        <Button title="Try again" icon="refresh" onPress={() => readWithGemini(stage)} />
+        <Button title="Take a new photo" variant="secondary" onPress={() => pick(true)} />
+      </>
+    ) : stage.kind === 'reading' ? null : stage.kind === 'illegible' && hasKey ? (
+      <>
+        {pickButtons}
+        <Button title="Try Gemini" variant="ghost" onPress={() => readWithGemini(stage)} />
+      </>
+    ) : (
+      pickButtons
+    );
+
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      {barcode ? <Text style={styles.muted}>For barcode {barcode}</Text> : null}
-      {'path' in stage ? <Image source={{ uri: stage.path }} style={styles.preview} resizeMode="contain" /> : null}
-
-      {stage.kind === 'pick' ? (
-        <>
-          <Text style={styles.message}>Photograph the ingredient list, then crop to just the ingredients. Keep it sharp.</Text>
-          {pickButtons}
-        </>
+    <Screen footer={footer}>
+      {barcode ? (
+        <Notice title={`Barcode ${barcode}`}>
+          {"These ingredients will be saved for this barcode, so scanning it next time won't need a photo."}
+        </Notice>
       ) : null}
 
-      {stage.kind === 'reading' ? (
-        <>
-          <ActivityIndicator />
-          <Text style={styles.message}>{stage.by === 'phone' ? 'Reading the label…' : 'Asking Gemini to read the label…'}</Text>
-        </>
+      {problem ? (
+        <Notice tone="error" title={problem.title}>
+          <Text style={[type.body, styles.noticeText]}>{problem.message}</Text>
+          {problem.openSettings ? (
+            <Text accessibilityRole="link" style={styles.link} onPress={() => Linking.openSettings()}>
+              Open phone settings
+            </Text>
+          ) : null}
+        </Notice>
       ) : null}
+
+      {'path' in stage ? (
+        <View style={styles.previewWrap}>
+          <Image source={{ uri: stage.path }} style={[styles.preview, stage.kind === 'review' && styles.previewSmall]} resizeMode="contain" />
+          {stage.kind === 'reading' ? (
+            <View style={styles.readingOverlay}>
+              <ActivityIndicator color="white" size="large" />
+              <Text style={styles.readingText}>{stage.by === 'phone' ? 'Reading the label…' : 'Asking Gemini to read the label…'}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : (
+        <View style={styles.placeholder}>
+          <Ionicons name="document-text-outline" size={40} color={colors.primary} />
+          <Text style={[type.title, styles.center]}>Photograph the ingredient list</Text>
+          <View style={styles.tips}>
+            {TIPS.map((tip) => (
+              <View key={tip} style={styles.tip}>
+                <Ionicons name="checkmark" size={18} color={colors.primary} />
+                <Text style={[type.body, styles.tipText]}>{tip}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      )}
 
       {stage.kind === 'illegible' ? (
-        <>
-          <Text style={styles.message}>Couldn't read the whole ingredient list. Try a closer, sharper photo.</Text>
-          {pickButtons}
-          {hasKey ? <Button title="Try Gemini" variant="secondary" onPress={() => readWithGemini(stage)} /> : null}
-        </>
+        <Notice tone="error" title="Couldn't read the whole list">
+          Try a closer, sharper photo with the ingredient list filling the crop.
+        </Notice>
       ) : null}
 
       {stage.kind === 'failed' ? (
-        <>
-          <Text style={styles.message}>{stage.message}</Text>
-          <Button title="Retry" onPress={() => readWithGemini(stage)} />
-          {pickButtons}
-        </>
+        <Notice tone="error" title="Reading the label failed">
+          {stage.message}
+        </Notice>
       ) : null}
 
       {stage.kind === 'review' ? (
         <>
-          <Text style={styles.muted}>{READER_NOTE[stage.by]}</Text>
-          <Text style={styles.label}>Ingredients (fix anything misread)</Text>
-          <TextInput style={[styles.input, styles.multiline]} multiline value={ingredients} onChangeText={setIngredients} textAlignVertical="top" />
-          <Text style={styles.label}>Product name</Text>
-          <TextInput style={styles.input} value={productName} onChangeText={setProductName} />
-          <Text style={styles.label}>Brand</Text>
-          <TextInput style={styles.input} value={brand} onChangeText={setBrand} />
-          <Button title="Check" onPress={check} busy={busy} />
-          {stage.by === 'phone' && hasKey ? (
-            <Button title="Read with Gemini instead" variant="secondary" onPress={() => readWithGemini(stage)} />
-          ) : null}
-          <Button
-            title="Retake"
-            variant="secondary"
-            onPress={() => {
-              discardLabelPhoto(stage.path);
-              setStage({ kind: 'pick' });
-            }}
-          />
+          <Notice>{READER_NOTE[stage.by]}</Notice>
+          <TextField label="Ingredients" multiline minHeight={180} value={ingredients} onChangeText={setIngredients} />
+          <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" />
+          <TextField label="Brand" value={brand} onChangeText={setBrand} placeholder="Optional" returnKeyType="done" />
         </>
       ) : null}
-    </ScrollView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 10 },
-  message: { fontSize: 16, color: colors.text },
+  loading: { marginTop: 48 },
   muted: { color: colors.muted },
-  preview: { width: '100%', height: 220, backgroundColor: colors.surface, borderRadius: 8 },
-  label: { fontWeight: '600', color: colors.text },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 16 },
-  multiline: { minHeight: 160 },
+  center: { textAlign: 'center' },
+  intro: { gap: space.md, paddingTop: space.xl },
+  noticeText: { fontSize: 15, lineHeight: 21 },
+  link: { color: colors.primary, fontWeight: '700', fontSize: 15, paddingTop: space.sm },
+  placeholder: {
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.xl,
+    borderRadius: radius.lg,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#C4C9DA',
+    backgroundColor: colors.surface,
+  },
+  tips: { alignSelf: 'stretch', gap: space.sm, marginTop: space.xs },
+  tip: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
+  tipText: { flex: 1, fontSize: 15, lineHeight: 21 },
+  previewWrap: { borderRadius: radius.lg, overflow: 'hidden', backgroundColor: colors.text },
+  preview: { width: '100%', height: 280 },
+  previewSmall: { height: 160 },
+  readingOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(22, 27, 46, 0.55)', alignItems: 'center', justifyContent: 'center', gap: space.md },
+  readingText: { color: 'white', fontSize: 16, fontWeight: '600' },
 });

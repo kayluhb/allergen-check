@@ -1,12 +1,17 @@
-import { Link, useFocusEffect } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Linking, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { getFragranceOn, getModel, setFragranceOn, setModel } from '../db/settings';
 import { getApiKey, setApiKey } from '../secure';
 import { DEFAULT_MODEL, FALLBACK_MODEL, MODEL_OPTIONS } from '../services/gemini';
 import { Button } from '../ui/Button';
-import { colors } from '../ui/theme';
+import { useFeedback } from '../ui/Feedback';
+import { Group, Row } from '../ui/Group';
+import { Screen } from '../ui/Screen';
+import { TextField } from '../ui/TextField';
+import { colors, space, type } from '../ui/theme';
 
 const PRIVACY_NOTE = "On Google's free tier, photos and text you send to Gemini may be used by Google to improve its products.";
 const FRAGRANCE_HELP =
@@ -18,6 +23,7 @@ const modelOptions = (current: string) =>
   MODEL_OPTIONS.some((o) => o.id === current) ? MODEL_OPTIONS : [...MODEL_OPTIONS, { id: current, label: `${current} (saved earlier)` }];
 
 export default function Settings() {
+  const { confirm, toast } = useFeedback();
   const [hasKey, setHasKey] = useState(false);
   const [keyDraft, setKeyDraft] = useState('');
   const [fragranceOn, setFragrance] = useState(true);
@@ -35,11 +41,20 @@ export default function Settings() {
     await setApiKey(keyDraft);
     setKeyDraft('');
     setHasKey(Boolean(keyDraft.trim()));
+    toast(hasKey ? 'API key replaced' : 'API key saved');
   };
 
   const removeKey = async () => {
+    const ok = await confirm({
+      title: 'Remove your API key?',
+      message: 'Label photos and AI suggestions will stop working until you add a key again.',
+      confirmLabel: 'Remove key',
+      destructive: true,
+    });
+    if (!ok) return;
     await setApiKey(null);
     setHasKey(false);
+    toast('API key removed');
   };
 
   const toggleFragrance = async (v: boolean) => {
@@ -48,74 +63,78 @@ export default function Settings() {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.heading}>Gemini API key</Text>
-      <Text style={styles.muted}>{hasKey ? 'Key saved.' : 'No key saved. Label photos and AI suggestions need one.'}</Text>
-      <TextInput
-        style={styles.input}
-        value={keyDraft}
-        onChangeText={setKeyDraft}
-        placeholder={hasKey ? 'Paste a new key to replace it' : 'Paste your key'}
-        secureTextEntry
-        autoCapitalize="none"
-        autoCorrect={false}
-      />
-      <View style={styles.row}>
-        <View style={styles.flex}>
-          <Button title="Save key" onPress={saveKey} disabled={!keyDraft.trim()} />
-        </View>
-        {hasKey ? (
-          <View style={styles.flex}>
-            <Button title="Remove key" variant="danger" onPress={removeKey} />
+    <Screen>
+      <Group title="What to look for" footnote={FRAGRANCE_HELP}>
+        <Row icon="list" title="Allergen list" subtitle="The names the app flags, and how strongly" onPress={() => router.push('/allergens')} />
+        <Row
+          icon="flower-outline"
+          title="Fragrance cross-reactors"
+          trailing={
+            <Switch
+              value={fragranceOn}
+              onValueChange={toggleFragrance}
+              trackColor={{ true: colors.primary, false: colors.border }}
+              thumbColor="white"
+              accessibilityLabel="Fragrance cross-reactors"
+            />
+          }
+        />
+      </Group>
+
+      <Group title="Gemini API key" footnote={PRIVACY_NOTE}>
+        <View style={styles.keyBlock}>
+          <View style={styles.keyStatus}>
+            <Ionicons name={hasKey ? 'checkmark-circle' : 'ellipse-outline'} size={20} color={hasKey ? '#1D7044' : colors.faint} />
+            <Text style={[type.body, styles.flex]}>{hasKey ? 'Key saved on this phone' : 'No key yet. Label photos and AI suggestions need one.'}</Text>
           </View>
-        ) : null}
-      </View>
-      <Text style={styles.link} onPress={() => Linking.openURL(KEY_URL)}>
-        Get a free key at aistudio.google.com/apikey
-      </Text>
-      <Text style={styles.muted}>{PRIVACY_NOTE}</Text>
+          <TextField
+            value={keyDraft}
+            onChangeText={setKeyDraft}
+            placeholder={hasKey ? 'Paste a new key to replace it' : 'Paste your key'}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="done"
+            onSubmitEditing={() => keyDraft.trim() && saveKey()}
+          />
+          <View style={styles.row}>
+            <View style={styles.flex}>
+              <Button title={hasKey ? 'Replace key' : 'Save key'} compact onPress={saveKey} disabled={!keyDraft.trim()} />
+            </View>
+            {hasKey ? (
+              <View style={styles.flex}>
+                <Button title="Remove key" compact variant="danger" onPress={removeKey} />
+              </View>
+            ) : null}
+          </View>
+        </View>
+        <Row icon="open-outline" title="Get a free key" subtitle="aistudio.google.com/apikey" onPress={() => Linking.openURL(KEY_URL)} chevron={false} />
+      </Group>
 
-      <View style={[styles.row, styles.section]}>
-        <Text style={[styles.heading, styles.flex]}>Fragrance cross-reactors</Text>
-        <Switch value={fragranceOn} onValueChange={toggleFragrance} />
-      </View>
-      <Text style={styles.muted}>{FRAGRANCE_HELP}</Text>
-
-      <Text style={[styles.heading, styles.section]}>Gemini model</Text>
-      {modelOptions(model).map((option) => (
-        <Pressable
-          key={option.id}
-          accessibilityRole="radio"
-          accessibilityState={{ selected: option.id === model }}
-          style={[styles.option, option.id === model && styles.optionOn]}
-          onPress={() => {
-            setModelDraft(option.id);
-            setModel(option.id);
-          }}
-        >
-          <Text style={[styles.optionText, option.id === model && styles.optionTextOn]}>{option.label}</Text>
-        </Pressable>
-      ))}
-      <Text style={styles.muted}>If the chosen model is busy or slow, the app tries {FALLBACK_MODEL} once.</Text>
-
-      <Link href="/allergens" style={[styles.link, styles.section]}>
-        Edit allergen list →
-      </Link>
-    </ScrollView>
+      <Group title="AI model" footnote={`If the chosen model is busy or slow, the app tries ${FALLBACK_MODEL} once.`}>
+        {modelOptions(model).map((option) => {
+          const on = option.id === model;
+          return (
+            <Row
+              key={option.id}
+              title={option.label}
+              chevron={false}
+              onPress={() => {
+                setModelDraft(option.id);
+                setModel(option.id);
+              }}
+              trailing={<Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.primary : colors.faint} />}
+            />
+          );
+        })}
+      </Group>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
-  heading: { fontSize: 17, fontWeight: '700', color: colors.text },
-  section: { marginTop: 20 },
-  muted: { color: colors.muted },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   flex: { flex: 1 },
-  link: { color: colors.primary, fontSize: 16, paddingVertical: 6 },
-  option: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 12 },
-  optionOn: { borderColor: colors.primary, backgroundColor: colors.primary },
-  optionText: { fontSize: 16, color: colors.text },
-  optionTextOn: { color: 'white', fontWeight: '600' },
+  row: { flexDirection: 'row', gap: space.sm },
+  keyBlock: { padding: space.lg, gap: space.md },
+  keyStatus: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
 });

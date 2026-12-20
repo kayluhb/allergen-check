@@ -1,37 +1,72 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ALLERGEN_PRESETS, allergenName, presetTerms } from '../core/presets';
 import type { AllergenTerm, Level } from '../core/types';
 import { addTerm, addTerms, deleteTerm, listTerms, updateTerm } from '../db/terms';
 import { Button } from '../ui/Button';
-import { colors, VERDICT_COLOR } from '../ui/theme';
+import { useFeedback } from '../ui/Feedback';
+import { Group } from '../ui/Group';
+import { Notice } from '../ui/Notice';
+import { Screen } from '../ui/Screen';
+import { Sheet } from '../ui/Sheet';
+import { TextField } from '../ui/TextField';
+import { colors, radius, space, type, VERDICT } from '../ui/theme';
 
-const LEVEL_LABEL: Record<Level, string> = { definite: 'Definite', check: 'Check' };
 const LEVELS: Level[] = ['definite', 'check'];
+const LEVEL_STYLE: Record<Level, { label: string; help: string; color: string; tint: string }> = {
+  definite: { label: 'Definite', help: 'Shows red', color: VERDICT.contains.color, tint: VERDICT.contains.tint },
+  check: { label: 'Check', help: 'Shows amber', color: VERDICT.check.color, tint: VERDICT.check.tint },
+};
 
-function TermChip({ term, onToggle, onDelete }: { term: AllergenTerm; onToggle: () => void; onDelete: () => void }) {
+function LevelPill({ level, onPress, term }: { level: Level; onPress: () => void; term: string }) {
+  const s = LEVEL_STYLE[level];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${term}: ${s.label}`}
+      accessibilityHint="Switches between Definite and Check"
+      hitSlop={6}
+      onPress={onPress}
+      style={({ pressed }) => [styles.levelPill, { backgroundColor: s.tint, opacity: pressed ? 0.7 : 1 }]}
+    >
+      <Text style={[styles.levelText, { color: s.color }]}>{s.label}</Text>
+      <Ionicons name="swap-horizontal" size={13} color={s.color} />
+    </Pressable>
+  );
+}
+
+function TermRow({ term, onToggle, onRemove }: { term: AllergenTerm; onToggle: () => void; onRemove: () => void }) {
   return (
     <View style={styles.termRow}>
-      <Pressable style={styles.flex} onPress={onToggle} accessibilityHint="Switches between definite and check">
-        <Text style={styles.term}>
-          {term.term}
-          {term.requiresFragranceToggle ? <Text style={styles.tag}>  fragrance</Text> : null}
-        </Text>
+      <View style={styles.flex}>
+        <Text style={type.body}>{term.term}</Text>
+        {term.requiresFragranceToggle ? <Text style={type.small}>Only when fragrance cross-reactors are on</Text> : null}
+      </View>
+      <LevelPill level={term.level} term={term.term} onPress={onToggle} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Remove ${term.term}`}
+        hitSlop={8}
+        onPress={onRemove}
+        style={({ pressed }) => [styles.remove, pressed && { backgroundColor: colors.sunken }]}
+      >
+        <Ionicons name="close" size={18} color={colors.muted} />
       </Pressable>
-      <Text style={styles.delete} onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete ${term.term}`}>
-        ✕
-      </Text>
     </View>
   );
 }
 
+/** `fixed` means the sheet was opened from an allergen's own section, so the allergen isn't editable. */
+type Draft = { allergen: string; term: string; level: Level; fixed: boolean };
+
 export default function Allergens() {
+  const { confirm, toast } = useFeedback();
   const [terms, setTerms] = useState<AllergenTerm[]>([]);
-  const [newAllergen, setNewAllergen] = useState('');
-  const [newTerm, setNewTerm] = useState('');
-  const [newLevel, setNewLevel] = useState<Level>('definite');
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftError, setDraftError] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     listTerms().then(setTerms);
@@ -46,124 +81,176 @@ export default function Allergens() {
   };
 
   /** Promoting is always safe; demoting a definite term turns future red results amber, so confirm it. */
-  const toggle = (t: AllergenTerm) => {
+  const toggle = async (t: AllergenTerm) => {
     if (t.level === 'check') return setLevel(t, 'definite');
-    Alert.alert(`Make “${t.term}” a Check term?`, 'Products containing it will show amber instead of red.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Make Check', style: 'destructive', onPress: () => setLevel(t, 'check') },
-    ]);
+    const ok = await confirm({
+      title: `Make “${t.term}” a Check term?`,
+      message: 'Products containing it will show amber instead of red.',
+      confirmLabel: 'Make it Check',
+      destructive: true,
+    });
+    if (ok) setLevel(t, 'check');
   };
 
-  const remove = (t: AllergenTerm) =>
-    Alert.alert(`Remove “${t.term}”?`, 'The app will stop flagging it.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Remove',
-        style: 'destructive',
-        onPress: async () => {
-          await deleteTerm(t.id!);
-          reload();
-        },
+  const remove = async (t: AllergenTerm) => {
+    await deleteTerm(t.id!);
+    reload();
+    toast(`Removed “${t.term}”. The app won't flag it anymore.`, {
+      actionLabel: 'Undo',
+      onAction: async () => {
+        await addTerm(t);
+        reload();
       },
-    ]);
+    });
+  };
 
   const addPreset = async (id: string) => {
     await addTerms(presetTerms([id]));
     reload();
+    toast(`Added ${allergenName(id)}`);
   };
 
-  const add = async () => {
-    await addTerm({ allergen: newAllergen.trim().toLowerCase(), term: newTerm.trim(), level: newLevel, requiresFragranceToggle: false });
-    setNewTerm('');
+  const openDraft = (allergen = '') => {
+    setDraftError(null);
+    setDraft({ allergen, term: '', level: 'definite', fixed: Boolean(allergen) });
+  };
+
+  const saveDraft = async () => {
+    if (!draft) return;
+    const allergen = draft.allergen.trim().toLowerCase();
+    const term = draft.term.trim();
+    if (terms.some((t) => t.allergen === allergen && t.term.toLowerCase() === term.toLowerCase())) {
+      return setDraftError(`“${term}” is already on the ${allergenName(allergen)} list.`);
+    }
+    await addTerm({ allergen, term, level: draft.level, requiresFragranceToggle: false });
+    setDraft(null);
     reload();
+    toast(`Added “${term}”`);
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.muted}>
-        Tap a term to switch it between Definite (red) and Check (amber). End a term with * to match it inside longer words
-        (for example “lanol*” matches “Lanolinalkohol”).
-      </Text>
-      {allergens.length === 0 ? (
-        <Text style={styles.message}>No allergens yet. Add yours from the library below, or add your own terms.</Text>
-      ) : null}
+    <Screen footer={<Button title="Add an allergen" icon="add" variant="tonal" onPress={() => openDraft()} />}>
+      <Notice>
+        {'Definite terms turn a result red. Check terms turn it amber. Tap a term’s level to switch it. End a term with * to match inside longer words, so “lanol*” matches “Lanolinalkohol”.'}
+      </Notice>
+      {allergens.length === 0 ? <Notice>No allergens yet. Add yours from the library below, or add your own.</Notice> : null}
 
       {allergens.map((allergen) => (
-        <View key={allergen} style={styles.section}>
-          <Text style={styles.heading}>{allergenName(allergen)}</Text>
-          {LEVELS.map((level) => {
-            const items = terms.filter((t) => t.allergen === allergen && t.level === level);
-            if (items.length === 0) return null;
-            return (
-              <View key={level} style={styles.group}>
-                <Text style={[styles.levelTitle, { color: level === 'definite' ? VERDICT_COLOR.contains : VERDICT_COLOR.check }]}>
-                  {LEVEL_LABEL[level]}
-                </Text>
-                {items.map((t) => (
-                  <TermChip key={t.id} term={t} onToggle={() => toggle(t)} onDelete={() => remove(t)} />
-                ))}
-              </View>
-            );
-          })}
-        </View>
+        <Group
+          key={allergen}
+          title={allergenName(allergen).charAt(0).toUpperCase() + allergenName(allergen).slice(1)}
+          action={
+            <Pressable accessibilityRole="button" onPress={() => openDraft(allergen)} hitSlop={8} style={styles.addTerm}>
+              <Ionicons name="add" size={18} color={colors.primary} />
+              <Text style={styles.addTermText}>Add term</Text>
+            </Pressable>
+          }
+        >
+          {LEVELS.flatMap((level) => terms.filter((t) => t.allergen === allergen && t.level === level)).map((t) => (
+            <TermRow key={t.id} term={t} onToggle={() => toggle(t)} onRemove={() => remove(t)} />
+          ))}
+        </Group>
       ))}
 
-      <View style={styles.section}>
-        <Text style={styles.heading}>Library</Text>
-        <Text style={styles.muted}>Starting points from common patch-test allergens. Edit them with your dermatologist's advice.</Text>
-        {ALLERGEN_PRESETS.filter((p) => !allergens.includes(p.id)).map((p) => (
-          <View key={p.id} style={styles.termRow}>
-            <Text style={[styles.term, styles.flex]}>{p.name}</Text>
-            <Text style={styles.addPreset} accessibilityRole="button" onPress={() => addPreset(p.id)}>
-              Add
-            </Text>
-          </View>
-        ))}
-      </View>
+      {ALLERGEN_PRESETS.some((p) => !allergens.includes(p.id)) ? (
+        <Group title="Library" footnote="Starting points from common patch-test allergens. Edit them with your dermatologist's advice.">
+          {ALLERGEN_PRESETS.filter((p) => !allergens.includes(p.id)).map((p) => (
+            <View key={p.id} style={styles.libraryRow}>
+              <Text style={[type.body, styles.libraryName]}>{p.name}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Add ${p.name}`} onPress={() => addPreset(p.id)} hitSlop={8} style={styles.addTerm}>
+                <Ionicons name="add" size={18} color={colors.primary} />
+                <Text style={styles.addTermText}>Add</Text>
+              </Pressable>
+            </View>
+          ))}
+        </Group>
+      ) : null}
 
-      <View style={styles.section}>
-        <Text style={styles.heading}>Add term</Text>
-        <Text style={styles.label}>Allergen</Text>
-        <View style={styles.chips}>
-          {allergens.map((a) => (
-            <Text key={a} style={[styles.chip, newAllergen === a && styles.chipOn]} onPress={() => setNewAllergen(a)}>
-              {allergenName(a)}
-            </Text>
-          ))}
-        </View>
-        <TextInput style={styles.input} value={newAllergen} onChangeText={setNewAllergen} placeholder="or type a new allergen" autoCapitalize="none" />
-        <Text style={styles.label}>Term (as it appears on labels)</Text>
-        <TextInput style={styles.input} value={newTerm} onChangeText={setNewTerm} autoCapitalize="none" />
-        <View style={styles.chips}>
-          {LEVELS.map((l) => (
-            <Text key={l} style={[styles.chip, newLevel === l && styles.chipOn]} onPress={() => setNewLevel(l)}>
-              {LEVEL_LABEL[l]}
-            </Text>
-          ))}
-        </View>
-        <Button title="Add" onPress={add} disabled={!newAllergen.trim() || !newTerm.trim()} />
-      </View>
-    </ScrollView>
+      <Sheet visible={draft !== null} onClose={() => setDraft(null)}>
+        {draft ? (
+          <>
+            <Text style={type.title}>{draft.fixed ? `Add a ${allergenName(draft.allergen)} term` : 'Add a term'}</Text>
+            {draftError ? <Notice tone="error">{draftError}</Notice> : null}
+            {draft.fixed ? null : (
+              <View style={styles.field}>
+                <TextField
+                  label="Allergen"
+                  value={draft.allergen}
+                  onChangeText={(allergen) => setDraft({ ...draft, allergen })}
+                  placeholder="For example, nickel"
+                  autoCapitalize="none"
+                  autoFocus
+                />
+                <View style={styles.chips}>
+                  {allergens.map((a) => (
+                    <Pressable
+                      key={a}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: draft.allergen === a }}
+                      onPress={() => setDraft({ ...draft, allergen: a })}
+                      style={[styles.chip, draft.allergen === a && styles.chipOn]}
+                    >
+                      <Text style={[styles.chipText, draft.allergen === a && styles.chipTextOn]}>{allergenName(a)}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            )}
+            <TextField
+              label="Term, as it appears on labels"
+              value={draft.term}
+              onChangeText={(term) => {
+                setDraftError(null);
+                setDraft({ ...draft, term });
+              }}
+              placeholder="For example, lanolin alcohol"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus={draft.fixed}
+            />
+            <View style={styles.segment} accessibilityRole="radiogroup">
+              {LEVELS.map((l) => {
+                const on = draft.level === l;
+                const s = LEVEL_STYLE[l];
+                return (
+                  <Pressable
+                    key={l}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: on }}
+                    onPress={() => setDraft({ ...draft, level: l })}
+                    style={[styles.segmentItem, on && { backgroundColor: s.tint, borderColor: s.color }]}
+                  >
+                    <Text style={[styles.segmentLabel, on && { color: s.color }]}>{s.label}</Text>
+                    <Text style={type.small}>{s.help}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Button title="Add term" icon="add" onPress={saveDraft} disabled={!draft.allergen.trim() || !draft.term.trim()} />
+          </>
+        ) : null}
+      </Sheet>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: 16, gap: 8 },
-  section: { marginTop: 16, gap: 6 },
-  heading: { fontSize: 18, fontWeight: '700', textTransform: 'capitalize', color: colors.text },
-  group: { gap: 2 },
-  levelTitle: { fontWeight: '700', marginTop: 4 },
-  termRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  flex: { flex: 1 },
-  term: { fontSize: 16, color: colors.text },
-  tag: { fontSize: 12, color: colors.muted },
-  delete: { fontSize: 18, color: colors.muted, paddingHorizontal: 12 },
-  muted: { color: colors.muted },
-  message: { fontSize: 16, color: colors.text, marginTop: 12 },
-  addPreset: { color: colors.primary, fontSize: 16, fontWeight: '600', paddingHorizontal: 12 },
-  label: { fontWeight: '600', color: colors.text, marginTop: 4 },
-  input: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 16 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingVertical: 6, paddingHorizontal: 12, textTransform: 'capitalize', color: colors.text },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary, color: 'white' },
+  libraryRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  libraryName: { flex: 1 },
+  flex: { flex: 1, gap: 2 },
+  termRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: 10, minHeight: 56 },
+  levelPill: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 10 },
+  levelText: { fontSize: 13, fontWeight: '700' },
+  remove: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  addTerm: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
+  addTermText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+  field: { gap: space.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  chip: { borderRadius: radius.pill, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: colors.sunken },
+  chipOn: { backgroundColor: colors.text },
+  chipText: { fontSize: 14, color: colors.text, textTransform: 'capitalize' },
+  chipTextOn: { color: 'white' },
+  segment: { flexDirection: 'row', gap: space.sm },
+  segmentItem: { flex: 1, borderWidth: 1.5, borderColor: colors.border, borderRadius: radius.md, padding: space.md, gap: 2 },
+  segmentLabel: { fontSize: 16, fontWeight: '700', color: colors.text },
 });

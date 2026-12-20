@@ -1,14 +1,17 @@
+import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkAndSave } from '../checkAndSave';
 import { createScanGate } from '../core/scanGate';
 import { cacheProduct, getCachedProduct, type CachedProduct } from '../db/products';
 import { lookupBarcode } from '../services/obf';
 import { Button } from '../ui/Button';
-import { colors } from '../ui/theme';
+import { colors, radius, space, type } from '../ui/theme';
 
 const BARCODE_TYPES = ['upc_a', 'upc_e', 'ean13', 'ean8'] as const;
 
@@ -34,6 +37,7 @@ async function findProduct(barcode: string): Promise<{ product: CachedProduct | 
 }
 
 export default function Scan() {
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [status, setStatus] = useState<Status>({ kind: 'scanning' });
   const gate = useRef(createScanGate());
@@ -63,7 +67,7 @@ export default function Scan() {
       });
       router.replace({ pathname: '/result/[id]', params: note ? { id: String(id), note } : { id: String(id) } });
     } catch {
-      setStatus({ kind: 'error', message: "Couldn't reach Open Beauty Facts. Try again or photograph the label." });
+      setStatus({ kind: 'error', message: "Couldn't reach Open Beauty Facts. Check your connection and try again, or photograph the label." });
     }
   };
 
@@ -72,40 +76,79 @@ export default function Scan() {
     setStatus({ kind: 'scanning' });
   };
 
-  if (!permission) return <ActivityIndicator style={styles.loading} />;
+  if (!permission) return <ActivityIndicator style={styles.loading} color="white" />;
   if (!permission.granted) {
     return (
-      <View style={styles.panel}>
-        <Text style={styles.message}>Allergen Check needs the camera to scan barcodes.</Text>
-        <Button title="Allow camera" onPress={requestPermission} />
+      <View style={[styles.permission, { paddingBottom: insets.bottom + space.xl }]}>
+        <StatusBar style="light" />
+        <Ionicons name="camera-outline" size={40} color="white" />
+        <Text style={styles.permissionTitle}>Allow the camera to scan barcodes</Text>
+        <Text style={styles.permissionText}>
+          {permission.canAskAgain
+            ? 'The camera is only used while this screen is open.'
+            : 'Camera access is turned off for Allergen Check. Turn it on in your phone settings.'}
+        </Text>
+        <View style={styles.permissionActions}>
+          {permission.canAskAgain ? (
+            <Button title="Allow camera" icon="camera" onPress={requestPermission} />
+          ) : (
+            <Button title="Open phone settings" icon="settings-outline" onPress={() => Linking.openSettings()} />
+          )}
+          <Button title="Paste ingredients instead" variant="secondary" onPress={() => router.replace('/paste')} />
+        </View>
       </View>
     );
   }
 
+  const scanning = status.kind === 'scanning';
+
   return (
     <View style={styles.container}>
+      <StatusBar style="light" />
       <CameraView
-        style={styles.camera}
+        style={StyleSheet.absoluteFill}
         facing="back"
         barcodeScannerSettings={{ barcodeTypes: [...BARCODE_TYPES] }}
-        onBarcodeScanned={status.kind === 'scanning' ? onScanned : undefined}
+        onBarcodeScanned={scanning ? onScanned : undefined}
       />
-      <View style={styles.panel}>
-        {status.kind === 'scanning' ? <Text style={styles.message}>Point the camera at the product's barcode.</Text> : null}
-        {status.kind === 'looking-up' ? (
-          <>
-            <ActivityIndicator />
-            <Text style={styles.message}>Looking up and checking {status.barcode}…</Text>
-          </>
+      <View style={styles.viewfinderArea} pointerEvents="none">
+        <View style={[styles.viewfinder, !scanning && styles.viewfinderBusy]}>
+          <View style={[styles.corner, styles.tl]} />
+          <View style={[styles.corner, styles.tr]} />
+          <View style={[styles.corner, styles.bl]} />
+          <View style={[styles.corner, styles.br]} />
+        </View>
+      </View>
+
+      <View style={[styles.panel, { paddingBottom: insets.bottom + space.lg }]}>
+        {status.kind === 'scanning' ? (
+          <View style={styles.statusRow}>
+            <Ionicons name="scan-outline" size={22} color={colors.primary} />
+            <Text style={[type.body, styles.flex]}>Line up the barcode inside the frame.</Text>
+          </View>
         ) : null}
+
+        {status.kind === 'looking-up' ? (
+          <View style={styles.statusRow}>
+            <ActivityIndicator color={colors.primary} />
+            <View style={styles.flex}>
+              <Text style={type.heading}>Checking ingredients…</Text>
+              <Text style={type.small}>Barcode {status.barcode}</Text>
+            </View>
+          </View>
+        ) : null}
+
         {status.kind === 'not-found' ? (
           <>
-            <Text style={styles.message}>
-              {status.productName ? `${status.productName} has no ingredient list in the database.` : 'Not in the database.'} Photograph
-              the label?
-            </Text>
+            <View style={styles.copy}>
+              <Text style={type.heading}>{status.productName ? `No ingredient list for ${status.productName}` : 'Product not found'}</Text>
+              <Text style={[type.body, styles.muted]}>
+                Open Beauty Facts doesn’t have its ingredients. Photograph the label and the app will remember it for next time.
+              </Text>
+            </View>
             <Button
               title="Photograph label"
+              icon="camera"
               onPress={() =>
                 router.push({
                   pathname: '/photo',
@@ -113,14 +156,18 @@ export default function Scan() {
                 })
               }
             />
-            <Button title="Scan another" variant="secondary" onPress={rescan} />
+            <Button title="Scan another" variant="ghost" onPress={rescan} />
           </>
         ) : null}
+
         {status.kind === 'error' ? (
           <>
-            <Text style={styles.message}>{status.message}</Text>
-            <Button title="Try again" onPress={rescan} />
-            <Button title="Photograph label" variant="secondary" onPress={() => router.push('/photo')} />
+            <View style={styles.copy}>
+              <Text style={type.heading}>Lookup failed</Text>
+              <Text style={[type.body, styles.muted]}>{status.message}</Text>
+            </View>
+            <Button title="Try again" icon="refresh" onPress={rescan} />
+            <Button title="Photograph label" variant="ghost" onPress={() => router.push('/photo')} />
           </>
         ) : null}
       </View>
@@ -128,10 +175,34 @@ export default function Scan() {
   );
 }
 
+const CORNER = 28;
+const EDGE = 4;
+
 const styles = StyleSheet.create({
-  loading: { marginTop: 40 },
-  container: { flex: 1 },
-  camera: { flex: 1 },
-  panel: { padding: 16, gap: 10, backgroundColor: 'white' },
-  message: { fontSize: 16, color: colors.text },
+  loading: { marginTop: 48 },
+  flex: { flex: 1 },
+  muted: { color: colors.muted },
+  container: { flex: 1, backgroundColor: 'black' },
+  viewfinderArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  viewfinder: { width: '78%', aspectRatio: 1.6 },
+  viewfinderBusy: { opacity: 0.35 },
+  corner: { position: 'absolute', width: CORNER, height: CORNER, borderColor: 'white' },
+  tl: { top: 0, left: 0, borderTopWidth: EDGE, borderLeftWidth: EDGE, borderTopLeftRadius: 12 },
+  tr: { top: 0, right: 0, borderTopWidth: EDGE, borderRightWidth: EDGE, borderTopRightRadius: 12 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: EDGE, borderLeftWidth: EDGE, borderBottomLeftRadius: 12 },
+  br: { bottom: 0, right: 0, borderBottomWidth: EDGE, borderRightWidth: EDGE, borderBottomRightRadius: 12 },
+  panel: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: radius.lg,
+    borderTopRightRadius: radius.lg,
+    paddingHorizontal: space.xl,
+    paddingTop: space.xl,
+    gap: space.sm,
+  },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
+  copy: { gap: space.xs, marginBottom: space.sm },
+  permission: { flex: 1, backgroundColor: 'black', padding: space.xl, justifyContent: 'center', gap: space.md },
+  permissionTitle: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: 'white' },
+  permissionText: { fontSize: 16, lineHeight: 23, color: 'rgba(255,255,255,0.75)' },
+  permissionActions: { gap: space.sm, marginTop: space.lg },
 });

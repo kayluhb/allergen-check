@@ -1,27 +1,82 @@
+import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
 
-import { colors } from './theme';
+import { colors, radius, type IconName } from './theme';
 
-type Props = { title: string; onPress: () => void; variant?: 'primary' | 'secondary' | 'danger'; busy?: boolean; disabled?: boolean };
+type Variant = 'primary' | 'secondary' | 'tonal' | 'danger' | 'ghost';
 
-const BACKGROUND = { primary: colors.primary, secondary: colors.surface, danger: '#FDECEA' };
-const FOREGROUND = { primary: 'white', secondary: colors.text, danger: '#C62828' };
+type Props = {
+  title: string;
+  onPress: () => void;
+  variant?: Variant;
+  icon?: IconName;
+  busy?: boolean;
+  disabled?: boolean;
+  compact?: boolean;
+};
 
-export function Button({ title, onPress, variant = 'primary', busy = false, disabled = false }: Props) {
+const BACKGROUND: Record<Variant, string> = {
+  primary: colors.primary,
+  secondary: colors.surface,
+  tonal: colors.primaryTint,
+  danger: colors.dangerTint,
+  ghost: 'transparent',
+};
+const PRESSED: Record<Variant, string> = {
+  primary: colors.primaryPressed,
+  secondary: colors.sunken,
+  tonal: '#D6DAF2',
+  danger: '#F6D5D1',
+  ghost: colors.sunken,
+};
+const FOREGROUND: Record<Variant, string> = {
+  primary: 'white',
+  secondary: colors.text,
+  tonal: colors.primary,
+  danger: colors.danger,
+  ghost: colors.primary,
+};
+
+export function Button({ title, onPress, variant = 'primary', icon, busy = false, disabled = false, compact = false }: Props) {
   const inactive = busy || disabled;
+  const fg = FOREGROUND[variant];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: inactive, busy }}
       onPress={onPress}
       disabled={inactive}
-      style={({ pressed }) => [styles.button, { backgroundColor: BACKGROUND[variant], opacity: inactive ? 0.5 : pressed ? 0.8 : 1 }]}
+      style={({ pressed }) => [
+        styles.button,
+        compact && styles.compact,
+        variant === 'secondary' && styles.outlined,
+        { backgroundColor: pressed ? PRESSED[variant] : BACKGROUND[variant], opacity: disabled && !busy ? 0.45 : 1 },
+      ]}
     >
-      {busy ? <ActivityIndicator color={FOREGROUND[variant]} /> : <Text style={[styles.text, { color: FOREGROUND[variant] }]}>{title}</Text>}
+      {busy ? (
+        <ActivityIndicator color={fg} />
+      ) : (
+        <>
+          {icon ? <Ionicons name={icon} size={compact ? 18 : 20} color={fg} /> : null}
+          <Text style={[styles.text, compact && styles.compactText, { color: fg }]}>{title}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  button: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center' },
-  text: { fontSize: 17, fontWeight: '600' },
+  button: {
+    minHeight: 52,
+    borderRadius: radius.md,
+    paddingHorizontal: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  compact: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.sm + 2 },
+  outlined: { borderWidth: 1, borderColor: colors.border },
+  text: { fontSize: 16, fontWeight: '700' },
+  compactText: { fontSize: 14 },
 });

@@ -44,7 +44,8 @@
           "cameraPermission": "Allergen Check uses the camera to photograph ingredient labels.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-font"
     ],
     "scheme": "allergencheck",
     "owner": "kayluhb",

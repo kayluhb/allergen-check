@@ -1,8 +1,9 @@
 import { matchIngredients } from '../match';
 import { presetTerms } from '../presets';
 
-const SEED_TERMS = presetTerms(['benzalkonium', 'propolis']);
 import { computeVerdict } from '../verdict';
+
+const SEED_TERMS = presetTerms(['benzalkonium', 'propolis']);
 
 const verdictFor = (text: string) => computeVerdict(text, matchIngredients(text, SEED_TERMS, { fragranceOn: true }), []);
 
