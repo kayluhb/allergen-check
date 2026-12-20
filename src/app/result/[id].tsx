@@ -242,6 +242,7 @@ export default function Result() {
           onChangeText={setNameDraft}
           placeholder="Unnamed product"
           hint={check.barcode ? 'Applies to every check of this barcode, including future scans.' : undefined}
+          autoCapitalize="words"
           returnKeyType="done"
           onSubmitEditing={saveName}
           autoFocus

@@ -239,7 +239,7 @@ export default function Photo() {
         <>
           <Notice>{READER_NOTE[stage.by]}</Notice>
           <TextField label="Ingredients" multiline minHeight={180} value={ingredients} onChangeText={setIngredients} />
-          <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" />
+          <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" autoCapitalize="words" />
           <TextField label="Brand" value={brand} onChangeText={setBrand} placeholder="Optional" returnKeyType="done" />
         </>
       ) : null}
