@@ -42,7 +42,14 @@ export default function Paste() {
         placeholder="Aqua, Glycerin, Cetearyl Alcohol…"
         autoFocus
       />
-      <TextField label="Product name (optional)" value={productName} onChangeText={setProductName} placeholder="So you can find it in History" returnKeyType="done" />
+      <TextField
+        label="Product name (optional)"
+        value={productName}
+        onChangeText={setProductName}
+        placeholder="So you can find it in History"
+        autoCapitalize="words"
+        returnKeyType="done"
+      />
     </Screen>
   );
 }

@@ -62,6 +62,7 @@ export function Products({ store, data }: { store: Store; data: Data }) {
 											<input
 												value={editing.name}
 												onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+												autoCapitalize="words"
 												autoFocus
 												aria-label="Product name"
 												onKeyDown={(e) => e.key === "Escape" && setEditing(null)}

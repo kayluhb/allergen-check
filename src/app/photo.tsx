@@ -276,8 +276,8 @@ export default function Photo() {
             value={ingredients}
             onChangeText={setIngredients}
           />
-          <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" />
-          <TextField label="Brand" value={brand} onChangeText={setBrand} placeholder="Optional" returnKeyType="done" />
+          <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" autoCapitalize="words" />
+          <TextField label="Brand" value={brand} onChangeText={setBrand} placeholder="Optional" autoCapitalize="words" returnKeyType="done" />
         </>
       ) : null}
     </Screen>

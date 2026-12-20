@@ -237,6 +237,7 @@ function CheckDetail({
 							value={nameDraft}
 							onChange={(e) => setNameDraft(e.target.value)}
 							placeholder="Unnamed product"
+							autoCapitalize="words"
 							autoFocus
 							aria-label="Product name"
 						/>
