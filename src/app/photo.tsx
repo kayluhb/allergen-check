@@ -6,7 +6,8 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Image, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { checkAndSave } from '../checkAndSave';
-import { ocrBlocksToText } from '../core/ocrText';
+import { splitIngredients } from '../core/normalize';
+import { ocrBlocksToText, removeIngredient, trimToIngredients } from '../core/ocrText';
 import { cacheProduct } from '../db/products';
 import { getModel } from '../db/settings';
 import { getApiKey } from '../secure';
@@ -14,6 +15,7 @@ import { extractLabel } from '../services/gemini';
 import { discardLabelPhoto, prepareLabelPhoto, type CropRect } from '../services/labelPhoto';
 import { Button } from '../ui/Button';
 import { ImageCropper } from '../ui/ImageCropper';
+import { IngredientChips } from '../ui/IngredientChips';
 import { Notice } from '../ui/Notice';
 import { Screen } from '../ui/Screen';
 import { TextField } from '../ui/TextField';
@@ -51,7 +53,8 @@ export default function Photo() {
   const [hasKey, setHasKey] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: 'pick' });
   const [problem, setProblem] = useState<Problem | null>(null);
-  const [ingredients, setIngredients] = useState('');
+  const [ingredients, setIngredientsState] = useState('');
+  const [undo, setUndo] = useState<{ removed: string; text: string } | null>(null);
   const [productName, setProductName] = useState(params.productName ?? '');
   const [brand, setBrand] = useState(params.brand ?? '');
   const [busy, setBusy] = useState(false);
@@ -61,6 +64,22 @@ export default function Photo() {
       getApiKey().then((k) => setHasKey(Boolean(k)));
     }, []),
   );
+
+  const setIngredients = (text: string) => {
+    setUndo(null);
+    setIngredientsState(text);
+  };
+
+  const removeChip = (index: number) => {
+    setUndo({ removed: splitIngredients(ingredients)[index], text: ingredients });
+    setIngredientsState(removeIngredient(ingredients, index));
+  };
+
+  const undoRemove = () => {
+    if (!undo) return;
+    setIngredientsState(undo.text);
+    setUndo(null);
+  };
 
   const readWithGemini = async ({ path, base64 }: LabelPhoto) => {
     const photo = { path, base64 };
@@ -89,7 +108,7 @@ export default function Photo() {
     try {
       const text = ocrBlocksToText(await extractTextFromImage(photo.path));
       if (!text) return hasKey ? readWithGemini(photo) : setStage({ kind: 'illegible', ...photo });
-      setIngredients(text);
+      setIngredients(trimToIngredients(text));
       setStage({ kind: 'review', by: 'phone', ...photo });
     } catch {
       return hasKey ? readWithGemini(photo) : setStage({ kind: 'illegible', ...photo });
@@ -238,7 +257,25 @@ export default function Photo() {
       {stage.kind === 'review' ? (
         <>
           <Notice>{READER_NOTE[stage.by]}</Notice>
-          <TextField label="Ingredients" multiline minHeight={180} value={ingredients} onChangeText={setIngredients} />
+          <IngredientChips items={splitIngredients(ingredients)} onRemove={removeChip} />
+          {undo ? (
+            <View style={styles.undoRow}>
+              <Text style={[type.small, styles.flex]} numberOfLines={1}>
+                Removed “{undo.removed}”
+              </Text>
+              <Text accessibilityRole="button" style={styles.undoLink} onPress={undoRemove}>
+                Undo
+              </Text>
+            </View>
+          ) : null}
+          <TextField
+            label="Ingredients"
+            hint="Edit here to fix misread words or trim text inside an ingredient."
+            multiline
+            minHeight={180}
+            value={ingredients}
+            onChangeText={setIngredients}
+          />
           <TextField label="Product name" value={productName} onChangeText={setProductName} placeholder="Optional" />
           <TextField label="Brand" value={brand} onChangeText={setBrand} placeholder="Optional" returnKeyType="done" />
         </>
@@ -254,6 +291,9 @@ const styles = StyleSheet.create({
   intro: { gap: space.md, paddingTop: space.xl },
   noticeText: { fontSize: 15, lineHeight: 21 },
   link: { color: colors.primary, fontWeight: '700', fontSize: 15, paddingTop: space.sm },
+  flex: { flex: 1 },
+  undoRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  undoLink: { color: colors.primary, fontWeight: '700', fontSize: 15, paddingVertical: space.xs },
   placeholder: {
     alignItems: 'center',
     gap: space.md,
