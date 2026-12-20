@@ -1,5 +1,5 @@
 import { matchIngredients } from '../match';
-import { ocrBlocksToText } from '../ocrText';
+import { ocrBlocksToText, removeIngredient, trimToIngredients } from '../ocrText';
 import { presetTerms } from '../presets';
 
 const SEED_TERMS = presetTerms(['benzalkonium', 'propolis']);
@@ -19,4 +19,22 @@ test('a word hyphenated across OCR lines still matches', () => {
 
 test('drops empty blocks and trims whitespace', () => {
   expect(ocrBlocksToText(['  ', ' Aqua ,  Mel \n', ''])).toBe('Aqua , Mel');
+});
+
+test('trims label copy before an ingredients heading', () => {
+  expect(trimToIngredients('Gentle daily cream\nINGREDIENTS: Aqua, Glycerin')).toBe('Aqua, Glycerin');
+  expect(trimToIngredients('Ingrédients : Aqua, Mel')).toBe('Aqua, Mel');
+  expect(trimToIngredients('Ingredient: Aqua')).toBe('Aqua');
+});
+
+test('leaves text without a heading, or with nothing after it, untouched', () => {
+  expect(trimToIngredients('Aqua, Glycerin')).toBe('Aqua, Glycerin');
+  expect(trimToIngredients('Key ingredients for skin')).toBe('Key ingredients for skin');
+  expect(trimToIngredients('Ingredients:')).toBe('Ingredients:');
+});
+
+test('removes one ingredient and rejoins the rest with commas', () => {
+  const text = 'Aqua, Glycerin\nMade in France';
+  expect(removeIngredient(text, 2)).toBe('Aqua, Glycerin');
+  expect(removeIngredient(text, 0)).toBe('Glycerin, Made in France');
 });
