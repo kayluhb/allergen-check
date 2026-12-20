@@ -269,7 +269,7 @@ export default function Allergens() {
 }
 
 const styles = StyleSheet.create({
-  libraryRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md },
+  libraryRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md, minHeight: 56 },
   libraryName: { flex: 1 },
   flex: { flex: 1, gap: 2 },
   termRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.lg, paddingRight: space.sm, paddingVertical: 10, minHeight: 56 },
