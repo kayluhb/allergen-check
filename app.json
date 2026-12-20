@@ -45,7 +45,13 @@
           "microphonePermission": false
         }
       ],
-      "expo-font"
+      "expo-font",
+      [
+        "./plugins/withGradleVersion",
+        {
+          "version": "9.9.4"
+        }
+      ]
     ],
     "scheme": "allergencheck",
     "owner": "kayluhb",
