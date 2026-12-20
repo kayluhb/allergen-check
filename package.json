@@ -43,7 +43,8 @@
   },
   "private": true,
   "jest": {
-    "preset": "jest-expo"
+    "preset": "jest-expo",
+    "testPathIgnorePatterns": ["/node_modules/", "<rootDir>/web/"]
   },
   "overrides": {
     "glob": "^14.0.6",

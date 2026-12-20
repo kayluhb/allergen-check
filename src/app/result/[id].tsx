@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { checkAndSave } from '../../checkAndSave';
@@ -18,6 +18,7 @@ import { Sheet } from '../../ui/Sheet';
 import { TextField } from '../../ui/TextField';
 import { colors, LABEL_REMINDER, radius, space, type, VERDICT } from '../../ui/theme';
 import { VerdictHero } from '../../ui/VerdictBadge';
+import { useRemoteRefresh } from '../../useRemoteRefresh';
 
 const SOURCE_LABEL: Record<Source, string> = { barcode: 'Scanned barcode', photo: 'Label photo', text: 'Pasted text' };
 
@@ -86,9 +87,11 @@ export default function Result() {
   const [busy, setBusy] = useState(false);
   const [nameDraft, setNameDraft] = useState<string | null>(null);
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     getCheck(Number(id)).then(setCheck);
   }, [id]);
+  useEffect(reload, [reload]);
+  useRemoteRefresh(reload);
 
   if (check === undefined) return <ActivityIndicator style={styles.loading} color={colors.primary} />;
   if (check === null) {

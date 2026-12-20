@@ -14,6 +14,7 @@ import { Screen } from '../ui/Screen';
 import { Sheet } from '../ui/Sheet';
 import { TextField } from '../ui/TextField';
 import { colors, radius, space, type, VERDICT } from '../ui/theme';
+import { useRemoteRefresh } from '../useRemoteRefresh';
 
 const LEVELS: Level[] = ['definite', 'check'];
 const LEVEL_STYLE: Record<Level, { label: string; help: string; color: string; tint: string }> = {
@@ -72,6 +73,7 @@ export default function Allergens() {
     listTerms().then(setTerms);
   }, []);
   useFocusEffect(reload);
+  useRemoteRefresh(reload);
 
   const allergens = [...new Set(terms.map((t) => t.allergen))];
 

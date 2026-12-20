@@ -10,8 +10,10 @@ import { Button } from '../ui/Button';
 import { useFeedback } from '../ui/Feedback';
 import { Group, Row } from '../ui/Group';
 import { Screen } from '../ui/Screen';
+import { SyncSettings } from '../ui/SyncSettings';
 import { TextField } from '../ui/TextField';
 import { colors, space, type } from '../ui/theme';
+import { useRemoteRefresh } from '../useRemoteRefresh';
 
 const PRIVACY_NOTE = "On Google's free tier, photos and text you send to Gemini may be used by Google to improve its products.";
 const FRAGRANCE_HELP =
@@ -29,13 +31,13 @@ export default function Settings() {
   const [fragranceOn, setFragrance] = useState(true);
   const [model, setModelDraft] = useState(DEFAULT_MODEL);
 
-  useFocusEffect(
-    useCallback(() => {
-      getApiKey().then((k) => setHasKey(Boolean(k)));
-      getFragranceOn().then(setFragrance);
-      getModel().then(setModelDraft);
-    }, []),
-  );
+  const reload = useCallback(() => {
+    getApiKey().then((k) => setHasKey(Boolean(k)));
+    getFragranceOn().then(setFragrance);
+    getModel().then(setModelDraft);
+  }, []);
+  useFocusEffect(reload);
+  useRemoteRefresh(reload);
 
   const saveKey = async () => {
     await setApiKey(keyDraft);
@@ -128,6 +130,8 @@ export default function Settings() {
           );
         })}
       </Group>
+
+      <SyncSettings />
     </Screen>
   );
 }
