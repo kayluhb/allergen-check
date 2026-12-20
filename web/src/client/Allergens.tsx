@@ -100,6 +100,19 @@ export function Allergens({ store, data }: { store: Store; data: Data }) {
 		save({ deletedTerms: [t.uid] });
 	};
 
+	const removeAllergen = (allergen: string) => {
+		const name = allergenName(allergen);
+		const allergenTerms = terms.filter((t) => t.allergen === allergen);
+		if (
+			!confirm(
+				`Remove ${name}? This removes all ${allergenTerms.length} ${allergenTerms.length === 1 ? "term" : "terms"} under ${name}.`,
+			)
+		)
+			return;
+		if (addingTo === allergen) setAddingTo(null);
+		save({ deletedTerms: allergenTerms.map((t) => t.uid) });
+	};
+
 	return (
 		<div className="allergens">
 			<div className="page-head">
@@ -121,12 +134,21 @@ export function Allergens({ store, data }: { store: Store; data: Data }) {
 				<section key={allergen} className="panel">
 					<header className="panel-head">
 						<h2>{capitalize(allergenName(allergen))}</h2>
-						<button
-							className="link"
-							onClick={() => setAddingTo(addingTo === allergen ? null : allergen)}
-						>
-							{addingTo === allergen ? "Done" : "Add term"}
-						</button>
+						<div className="panel-actions">
+							<button
+								className="link"
+								onClick={() => setAddingTo(addingTo === allergen ? null : allergen)}
+							>
+								{addingTo === allergen ? "Done" : "Add term"}
+							</button>
+							<button
+								className="remove"
+								onClick={() => removeAllergen(allergen)}
+								aria-label={`Remove ${allergenName(allergen)}`}
+							>
+								Remove
+							</button>
+						</div>
 					</header>
 					{addingTo === allergen ? (
 						<AddTermForm allergen={allergen} terms={terms} onAdd={(t) => save({ terms: [t] })} />

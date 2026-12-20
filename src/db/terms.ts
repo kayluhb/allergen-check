@@ -45,6 +45,15 @@ export async function deleteTerm(id: number): Promise<void> {
   notifyLocalChange();
 }
 
+export async function deleteAllergen(allergen: string): Promise<void> {
+  const db = await getDb();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("INSERT OR IGNORE INTO sync_deletes (tbl, uid) SELECT 'allergen_terms', uid FROM allergen_terms WHERE allergen = ?", [allergen]);
+    await db.runAsync('DELETE FROM allergen_terms WHERE allergen = ?', [allergen]);
+  });
+  notifyLocalChange();
+}
+
 /** Adds the given terms in one transaction (used when picking a preset from the library). */
 export async function addTerms(terms: AllergenTerm[]): Promise<void> {
   const db = await getDb();

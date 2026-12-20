@@ -320,6 +320,12 @@ select:focus {
 	min-height: 48px;
 }
 
+.panel-actions {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
 .panel-note {
 	margin-bottom: 8px;
 }
