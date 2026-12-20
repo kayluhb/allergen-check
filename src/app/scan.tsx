@@ -3,25 +3,45 @@ import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'ex
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkAndSave } from '../checkAndSave';
 import { createScanGate } from '../core/scanGate';
 import { cacheProduct, getCachedProduct, type CachedProduct } from '../db/products';
-import { lookupBarcode } from '../services/obf';
+import { lookupBarcode, searchProductSuggestions, type ProductSuggestion } from '../services/obf';
 import { Button } from '../ui/Button';
+import { TextField } from '../ui/TextField';
 import { colors, radius, space, type } from '../ui/theme';
 
 const BARCODE_TYPES = ['upc_a', 'upc_e', 'ean13', 'ean8'] as const;
 
+type NotFoundStatus = {
+  kind: 'not-found';
+  barcode: string;
+  productName: string | null;
+  brand: string | null;
+  suggestions: ProductSuggestion[];
+  searchedQuery: string;
+};
+
 type Status =
   | { kind: 'scanning' }
   | { kind: 'looking-up'; barcode: string }
-  | { kind: 'not-found'; barcode: string; productName: string | null; brand: string | null }
+  | NotFoundStatus
   | { kind: 'error'; message: string };
 
-/** Local cache first (it may hold a label photo's ingredients), then Open Beauty Facts. */
+/** Local cache first (it may hold a label photo's ingredients), then Open Beauty / Food / Products Facts. */
 async function findProduct(barcode: string): Promise<{ product: CachedProduct | null; note?: string }> {
   const cached = await getCachedProduct(barcode);
   if (cached?.ingredientsText.trim()) {
@@ -40,12 +60,18 @@ export default function Scan() {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [status, setStatus] = useState<Status>({ kind: 'scanning' });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const gate = useRef(createScanGate());
 
   useFocusEffect(
     useCallback(() => {
       gate.current.release();
       setStatus({ kind: 'scanning' });
+      setSearchQuery('');
+      setSearching(false);
+      setConfirming(false);
     }, []),
   );
 
@@ -55,7 +81,19 @@ export default function Scan() {
     try {
       const { product, note } = await findProduct(data);
       if (!product?.ingredientsText.trim()) {
-        setStatus({ kind: 'not-found', barcode: product?.barcode ?? data, productName: product?.productName ?? null, brand: product?.brand ?? null });
+        const productName = product?.productName ?? null;
+        const brand = product?.brand ?? null;
+        const autoQuery = [brand, productName].filter(Boolean).join(' ').trim();
+        const suggestions = autoQuery ? await searchProductSuggestions(autoQuery) : [];
+        setSearchQuery(autoQuery);
+        setStatus({
+          kind: 'not-found',
+          barcode: product?.barcode ?? data,
+          productName,
+          brand,
+          suggestions,
+          searchedQuery: autoQuery,
+        });
         return;
       }
       const id = await checkAndSave({
@@ -67,13 +105,44 @@ export default function Scan() {
       });
       router.replace({ pathname: '/result/[id]', params: note ? { id: String(id), note } : { id: String(id) } });
     } catch {
-      setStatus({ kind: 'error', message: "Couldn't reach Open Beauty Facts. Check your connection and try again, or photograph the label." });
+      setStatus({ kind: 'error', message: "Couldn't reach product databases. Check your connection and try again, or photograph the label." });
+    }
+  };
+
+  const onSearchByName = async () => {
+    if (status.kind !== 'not-found' || !searchQuery.trim() || searching) return;
+    const query = searchQuery.trim();
+    setSearching(true);
+    try {
+      const suggestions = await searchProductSuggestions(query);
+      setStatus((prev) => (prev.kind === 'not-found' ? { ...prev, suggestions, searchedQuery: query } : prev));
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const onConfirmSuggestion = async (suggestion: ProductSuggestion) => {
+    if (status.kind !== 'not-found' || confirming) return;
+    setConfirming(true);
+    try {
+      const id = await checkAndSave({
+        source: 'barcode',
+        ingredientsText: suggestion.ingredientsText,
+        barcode: status.barcode,
+        productName: suggestion.productName,
+        brand: suggestion.brand,
+      });
+      const note = `Matched from a similar listing (${suggestion.productName}) — check against your label.`;
+      router.replace({ pathname: '/result/[id]', params: { id: String(id), note } });
+    } finally {
+      setConfirming(false);
     }
   };
 
   const rescan = () => {
     gate.current.release();
     setStatus({ kind: 'scanning' });
+    setSearchQuery('');
   };
 
   if (!permission) return <ActivityIndicator style={styles.loading} color="white" />;
@@ -103,7 +172,7 @@ export default function Scan() {
   const scanning = status.kind === 'scanning';
 
   return (
-    <View style={styles.container}>
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="light" />
       <CameraView
         style={StyleSheet.absoluteFill}
@@ -139,13 +208,68 @@ export default function Scan() {
         ) : null}
 
         {status.kind === 'not-found' ? (
-          <>
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
             <View style={styles.copy}>
-              <Text style={type.heading}>{status.productName ? `No ingredient list for ${status.productName}` : 'Product not found'}</Text>
+              <Text style={type.heading}>
+                {status.suggestions.length > 0
+                  ? 'Is one of these your product?'
+                  : status.productName
+                    ? `No ingredient list for ${status.productName}`
+                    : 'Exact barcode not found'}
+              </Text>
               <Text style={[type.body, styles.muted]}>
-                Open Beauty Facts doesn’t have its ingredients. Photograph the label and the app will remember it for next time.
+                {status.suggestions.length > 0
+                  ? "We didn't have exact ingredients for this barcode. Confirm a match below, or photograph the label."
+                  : 'Search by product name to check similar listings, or photograph the label so the app remembers this barcode.'}
               </Text>
             </View>
+
+            {status.suggestions.length > 0 ? (
+              <View style={styles.suggestionList}>
+                {status.suggestions.map((item) => {
+                  const meta = [item.brand, item.quantity].filter(Boolean).join(' · ');
+                  return (
+                    <Pressable
+                      key={item.barcode}
+                      disabled={confirming}
+                      onPress={() => onConfirmSuggestion(item)}
+                      style={({ pressed }) => [styles.suggestionCard, pressed && styles.suggestionCardPressed]}
+                    >
+                      <View style={styles.suggestionHeader}>
+                        <Text style={[type.label, styles.flex]} numberOfLines={2}>
+                          {item.productName}
+                        </Text>
+                        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+                      </View>
+                      {meta ? (
+                        <Text style={type.small} numberOfLines={1}>
+                          {meta}
+                        </Text>
+                      ) : null}
+                      <Text style={styles.ingredientPreview} numberOfLines={2}>
+                        {item.ingredientsText}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : status.searchedQuery ? (
+              <Text style={[type.small, styles.noMatches]}>No similar listings with ingredients found for “{status.searchedQuery}”.</Text>
+            ) : null}
+
+            <View style={styles.searchRow}>
+              <View style={styles.flex}>
+                <TextField
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search by brand or product name"
+                  returnKeyType="search"
+                  onSubmitEditing={onSearchByName}
+                />
+              </View>
+              <Button title="Search" variant="secondary" compact busy={searching} disabled={!searchQuery.trim()} onPress={onSearchByName} />
+            </View>
+
             <Button
               title="Photograph label"
               icon="camera"
@@ -157,7 +281,7 @@ export default function Scan() {
               }
             />
             <Button title="Scan another" variant="ghost" onPress={rescan} />
-          </>
+          </ScrollView>
         ) : null}
 
         {status.kind === 'error' ? (
@@ -171,7 +295,7 @@ export default function Scan() {
           </>
         ) : null}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -198,9 +322,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: space.xl,
     gap: space.sm,
+    maxHeight: '75%',
   },
+  scroll: { flexGrow: 0 },
+  scrollContent: { gap: space.sm },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 44 },
-  copy: { gap: space.xs, marginBottom: space.sm },
+  copy: { gap: space.xs, marginBottom: space.xs },
+  suggestionList: { gap: space.sm, marginBottom: space.xs },
+  suggestionCard: {
+    backgroundColor: colors.paper,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: space.md,
+    gap: 4,
+  },
+  suggestionCardPressed: { backgroundColor: colors.primaryTint, borderColor: colors.primary },
+  suggestionHeader: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  ingredientPreview: { fontSize: 12, lineHeight: 16, color: colors.faint },
+  noMatches: { marginBottom: space.xs },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.xs },
   permission: { flex: 1, backgroundColor: 'black', padding: space.xl, justifyContent: 'center', gap: space.md },
   permissionTitle: { fontSize: 24, lineHeight: 30, fontWeight: '800', color: 'white' },
   permissionText: { fontSize: 16, lineHeight: 23, color: 'rgba(255,255,255,0.75)' },

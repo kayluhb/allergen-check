@@ -1,3 +1,4 @@
+import { barcodeCandidates } from '../core/barcode';
 import { getDb } from './db';
 
 export type CachedProduct = {
@@ -19,7 +20,9 @@ type ProductRow = {
 
 export async function getCachedProduct(barcode: string): Promise<(CachedProduct & { updatedAt: string }) | null> {
   const db = await getDb();
-  const r = await db.getFirstAsync<ProductRow>('SELECT * FROM products_cache WHERE barcode = ?', [barcode]);
+  const candidates = barcodeCandidates(barcode);
+  const placeholders = candidates.map(() => '?').join(', ');
+  const r = await db.getFirstAsync<ProductRow>(`SELECT * FROM products_cache WHERE barcode IN (${placeholders})`, candidates);
   if (!r) return null;
   return {
     barcode: r.barcode,
