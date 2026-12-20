@@ -1,18 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { checkAndSave } from '../../checkAndSave';
 import { normalizeForMatch, splitIngredients } from '../../core/normalize';
 import { allergenName } from '../../core/presets';
 import type { CheckRecord, Level, Match, Source } from '../../core/types';
-import { deleteCheck, getCheck } from '../../db/checks';
+import { deleteCheck, getCheck, renameCheck } from '../../db/checks';
+import { renameCachedProduct } from '../../db/products';
 import { Button } from '../../ui/Button';
 import { useFeedback } from '../../ui/Feedback';
 import { Group } from '../../ui/Group';
 import { Notice } from '../../ui/Notice';
 import { Screen } from '../../ui/Screen';
+import { Sheet } from '../../ui/Sheet';
+import { TextField } from '../../ui/TextField';
 import { colors, LABEL_REMINDER, radius, space, type, VERDICT } from '../../ui/theme';
 import { VerdictHero } from '../../ui/VerdictBadge';
 
@@ -81,6 +84,7 @@ export default function Result() {
   const { confirm, toast } = useFeedback();
   const [check, setCheck] = useState<CheckRecord | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
 
   useEffect(() => {
     getCheck(Number(id)).then(setCheck);
@@ -127,6 +131,16 @@ export default function Result() {
     toast('Check deleted');
   };
 
+  const saveName = async () => {
+    const productName = nameDraft?.trim() || null;
+    setNameDraft(null);
+    if (productName === check.productName) return;
+    await renameCheck(check.id!, productName);
+    if (check.barcode) await renameCachedProduct(check.barcode, productName);
+    setCheck({ ...check, productName });
+    toast('Name updated');
+  };
+
   const definite = check.matches.filter((m) => m.level === 'definite');
   const related = check.matches.filter((m) => m.level === 'check');
   const meta = [new Date(check.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), SOURCE_LABEL[check.source]];
@@ -154,7 +168,15 @@ export default function Result() {
       </VerdictHero>
 
       <View style={styles.product}>
-        <Text style={type.title}>{check.productName || 'Unnamed product'}</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Product name: ${check.productName || 'Unnamed product'}. Edit name`}
+          onPress={() => setNameDraft(check.productName ?? '')}
+          style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]}
+        >
+          <Text style={[type.title, styles.flexShrink]}>{check.productName || 'Unnamed product'}</Text>
+          <Ionicons name="pencil" size={18} color={colors.primary} />
+        </Pressable>
         {check.brand ? <Text style={[type.body, styles.muted]}>{check.brand}</Text> : null}
         <Text style={type.small}>{meta.join('  |  ')}</Text>
       </View>
@@ -208,6 +230,21 @@ export default function Result() {
           <Button title="Delete" icon="trash-outline" variant="danger" compact onPress={remove} />
         </View>
       </View>
+
+      <Sheet visible={nameDraft !== null} onClose={() => setNameDraft(null)}>
+        <Text style={type.title}>Edit product name</Text>
+        <TextField
+          label="Product name"
+          value={nameDraft ?? ''}
+          onChangeText={setNameDraft}
+          placeholder="Unnamed product"
+          hint={check.barcode ? 'Applies to every check of this barcode, including future scans.' : undefined}
+          returnKeyType="done"
+          onSubmitEditing={saveName}
+          autoFocus
+        />
+        <Button title="Save" icon="checkmark" onPress={saveName} />
+      </Sheet>
     </Screen>
   );
 }
@@ -218,6 +255,9 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted },
   heroAction: { alignSelf: 'flex-start', marginTop: space.sm },
   product: { gap: 2, paddingHorizontal: space.xs },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, alignSelf: 'flex-start', borderRadius: radius.sm },
+  pressed: { opacity: 0.6 },
+  flexShrink: { flexShrink: 1 },
   matchBlock: { padding: space.lg, gap: space.xs },
   allergen: { fontSize: 13, fontWeight: '700', color: colors.muted, textTransform: 'capitalize' },
   matchRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
