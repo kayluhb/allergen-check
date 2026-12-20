@@ -31,6 +31,12 @@ export async function getCachedProduct(barcode: string): Promise<(CachedProduct 
   };
 }
 
+/** Renames a cached product so later scans of the barcode show the new name. No-op if it isn't cached. */
+export async function renameCachedProduct(barcode: string, productName: string | null): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE products_cache SET product_name = ? WHERE barcode = ?', [productName, barcode]);
+}
+
 export async function cacheProduct(p: CachedProduct): Promise<void> {
   const db = await getDb();
   await db.runAsync(

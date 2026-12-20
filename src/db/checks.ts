@@ -58,6 +58,16 @@ export async function getCheck(id: number): Promise<CheckRecord | null> {
   return row ? fromRow(row) : null;
 }
 
+/** Renames the check and every other check of the same barcode. */
+export async function renameCheck(id: number, productName: string | null): Promise<void> {
+  const db = await getDb();
+  await db.runAsync('UPDATE checks SET product_name = ? WHERE id = ? OR barcode = (SELECT barcode FROM checks WHERE id = ?)', [
+    productName,
+    id,
+    id,
+  ]);
+}
+
 export async function listChecks(opts: { query?: string; limit?: number } = {}): Promise<CheckRecord[]> {
   const db = await getDb();
   const limit = opts.limit ?? 500;
