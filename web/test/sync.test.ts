@@ -103,6 +103,40 @@ it("propagates deletes and never revives a deleted row", async () => {
 	expect(all.changes.deletedChecks).toContain("c3");
 });
 
+it("collapses duplicate allergen terms pushed with different uids", async () => {
+	const first = await sync(0, {
+		terms: [
+			{
+				uid: "dup-1",
+				allergen: "propolis",
+				term: "Beeswax",
+				level: "definite",
+				requiresFragranceToggle: false,
+				updatedAt: "2026-12-01T00:00:00.000Z",
+			},
+		],
+	});
+	const second = await sync(first.rev, {
+		terms: [
+			{
+				uid: "dup-2",
+				allergen: "propolis",
+				term: "beeswax",
+				level: "check",
+				requiresFragranceToggle: false,
+				updatedAt: "2026-12-02T00:00:00.000Z",
+			},
+		],
+	});
+	expect(second.changes.deletedTerms).toContain("dup-1");
+	const all = await sync(0);
+	const beeswax = all.changes.terms.filter(
+		(t) => t.allergen === "propolis" && t.term.toLowerCase() === "beeswax",
+	);
+	expect(beeswax).toHaveLength(1);
+	expect(beeswax[0].uid).toBe("dup-2");
+});
+
 it("only runs the Worker for /api/sync", async () => {
 	expect((await exports.default.fetch("https://example.com/api/other")).status).toBe(404);
 	expect((await exports.default.fetch("https://example.com/api/sync")).status).toBe(405);
