@@ -39,6 +39,11 @@ export function expandUpcE(code: string): string | null {
 const UPC_A_LENGTH = 12;
 const EAN_13_LENGTH = 13;
 
+/** One stable form per product (UPC-A when the code converts to one), so the same product never keys twice. */
+export function canonicalBarcode(code: string): string {
+  return expandUpcE(code) ?? (code.length === EAN_13_LENGTH && code.startsWith('0') ? code.slice(1) : code);
+}
+
 /**
  * All plausible barcode representations to try against caches and product databases:
  * raw code, UPC-E expanded to UPC-A, UPC-A zero-padded to EAN-13, and zero-prefixed EAN-13 stripped to UPC-A.

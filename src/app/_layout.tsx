@@ -29,7 +29,7 @@ export default function RootLayout() {
         <Stack.Screen name="photo" options={{ title: 'Photograph label' }} />
         <Stack.Screen name="paste" options={{ title: 'Paste ingredients' }} />
         <Stack.Screen name="result/[id]" options={{ title: '' }} />
-        <Stack.Screen name="history" options={{ title: 'History' }} />
+        <Stack.Screen name="history" options={{ title: 'Products' }} />
         <Stack.Screen name="settings" options={{ title: 'Settings' }} />
         <Stack.Screen name="allergens" options={{ title: 'Allergen list' }} />
       </Stack>

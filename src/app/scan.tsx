@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { checkAndSave } from '../checkAndSave';
 import { createScanGate } from '../core/scanGate';
+import { getCheckByBarcode } from '../db/checks';
 import { cacheProduct, getCachedProduct, type CachedProduct } from '../db/products';
 import { lookupBarcode, searchProductSuggestions, type ProductSuggestion } from '../services/obf';
 import { Button } from '../ui/Button';
@@ -80,6 +81,11 @@ export default function Scan() {
     if (!gate.current.tryAcquire(data)) return;
     setStatus({ kind: 'looking-up', barcode: data });
     try {
+      const existing = await getCheckByBarcode(data);
+      if (existing?.id !== undefined) {
+        router.replace({ pathname: '/result/[id]', params: { id: String(existing.id) } });
+        return;
+      }
       const { product, note } = await findProduct(data);
       if (!product?.ingredientsText.trim()) {
         const productName = product?.productName ?? null;

@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { AppState } from 'react-native';
 
-import { deleteCheckByUid, fromRow, type CheckRow } from '../db/checks';
+import { collapseBarcodeDuplicates, deleteCheckByUid, fromRow, type CheckRow } from '../db/checks';
 import { getDb, notifyRemoteChange, onLocalChange } from '../db/db';
 import { getSyncConfig, type SyncConfig } from '../secure';
 import { fetchWithTimeout } from '../services/http';
@@ -186,6 +186,7 @@ async function runSync(): Promise<void> {
       await markClean(db, batch.changes);
       await setState(db, 'rev', String(res.rev));
     });
+    await collapseBarcodeDuplicates(db);
     received ||= hasRows(res.changes);
     since = res.rev;
   }

@@ -21,6 +21,7 @@ export type GeminiReview = { ran: boolean; suggestions: Suggestion[]; error?: st
 export type CheckRecord = {
   id?: number;
   createdAt: string;
+  updatedAt?: string;
   source: Source;
   barcode: string | null;
   productName: string | null;

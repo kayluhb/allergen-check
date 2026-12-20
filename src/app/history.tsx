@@ -5,22 +5,28 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CheckRecord, Verdict } from '../core/types';
-import { listChecks } from '../db/checks';
+import { listChecks, type CheckSort } from '../db/checks';
 import { CHECK_ROW_INSET, CheckRow } from '../ui/CheckRow';
 import { colors, radius, space, type, VERDICT } from '../ui/theme';
 import { useRemoteRefresh } from '../useRemoteRefresh';
 
 const FILTERS: (Verdict | 'all')[] = ['all', 'contains', 'check', 'unknown', 'clear'];
+const SORTS: { id: CheckSort; label: string }[] = [
+  { id: 'updated', label: 'Updated' },
+  { id: 'created', label: 'Created' },
+  { id: 'alpha', label: 'A–Z' },
+];
 
 export default function History() {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Verdict | 'all'>('all');
+  const [sort, setSort] = useState<CheckSort>('updated');
   const [checks, setChecks] = useState<CheckRecord[] | null>(null);
 
   const reload = useCallback(() => {
-    listChecks({ query }).then(setChecks);
-  }, [query]);
+    listChecks({ query, sort }).then(setChecks);
+  }, [query, sort]);
   useFocusEffect(reload);
   useRemoteRefresh(reload);
 
@@ -65,6 +71,25 @@ export default function History() {
             );
           })}
         </ScrollView>
+        <View style={styles.sortRow}>
+          <Ionicons name="swap-vertical" size={16} color={colors.muted} />
+          <View style={styles.sortOptions}>
+            {SORTS.map((s) => {
+              const on = s.id === sort;
+              return (
+                <Pressable
+                  key={s.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => setSort(s.id)}
+                  style={[styles.sortChip, on && styles.sortChipOn]}
+                >
+                  <Text style={[styles.sortText, on && styles.sortTextOn]}>{s.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
       </View>
 
       <FlatList
@@ -72,7 +97,7 @@ export default function History() {
         keyExtractor={(c) => String(c.id)}
         renderItem={({ item, index }) => (
           <View style={[styles.item, index === 0 && styles.first, index === shown.length - 1 && styles.last]}>
-            <CheckRow check={item} />
+            <CheckRow check={item} dateField={sort === 'updated' ? 'updatedAt' : 'createdAt'} />
           </View>
         )}
         ItemSeparatorComponent={() => (
@@ -87,7 +112,7 @@ export default function History() {
           checks === null ? undefined : (
             <View style={styles.empty}>
               <Ionicons name={filtering ? 'search-outline' : 'time-outline'} size={28} color={colors.faint} />
-              <Text style={[type.body, styles.emptyText]}>{filtering ? 'No checks match.' : 'No checks yet. Scan, photograph, or paste a product to start.'}</Text>
+              <Text style={[type.body, styles.emptyText]}>{filtering ? 'No products match.' : 'No products yet. Scan, photograph, or paste a product to start.'}</Text>
             </View>
           )
         }
@@ -126,6 +151,12 @@ const styles = StyleSheet.create({
   chipDot: { width: 8, height: 8, borderRadius: 4 },
   chipText: { fontSize: 14, fontWeight: '600', color: colors.text },
   chipTextOn: { color: 'white' },
+  sortRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  sortOptions: { flexDirection: 'row', gap: space.xs },
+  sortChip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: radius.pill },
+  sortChipOn: { backgroundColor: colors.primaryTint },
+  sortText: { fontSize: 13, fontWeight: '600', color: colors.muted },
+  sortTextOn: { color: colors.primary },
   list: { paddingHorizontal: space.lg },
   item: { backgroundColor: colors.surface, overflow: 'hidden' },
   first: { borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },

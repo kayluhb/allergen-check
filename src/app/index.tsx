@@ -97,11 +97,11 @@ export default function Home() {
       {recent === null ? null : recent.length === 0 ? (
         <View style={styles.empty}>
           <Ionicons name="time-outline" size={28} color={colors.faint} />
-          <Text style={[type.body, styles.emptyText]}>Your checks will show up here, so you can look back at what you’ve already checked.</Text>
+          <Text style={[type.body, styles.emptyText]}>Products you check will show up here. Scanning one again opens it without checking it twice.</Text>
         </View>
       ) : (
         <Group
-          title="Recent"
+          title="Your products"
           dividerInset={CHECK_ROW_INSET}
           action={
             <Text accessibilityRole="link" style={styles.seeAll} onPress={() => router.push('/history')}>
