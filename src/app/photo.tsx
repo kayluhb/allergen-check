@@ -11,8 +11,9 @@ import { cacheProduct } from '../db/products';
 import { getModel } from '../db/settings';
 import { getApiKey } from '../secure';
 import { extractLabel } from '../services/gemini';
-import { discardLabelPhoto, prepareLabelPhoto } from '../services/labelPhoto';
+import { discardLabelPhoto, prepareLabelPhoto, type CropRect } from '../services/labelPhoto';
 import { Button } from '../ui/Button';
+import { ImageCropper } from '../ui/ImageCropper';
 import { Notice } from '../ui/Notice';
 import { Screen } from '../ui/Screen';
 import { TextField } from '../ui/TextField';
@@ -22,9 +23,11 @@ type Params = { barcode?: string; productName?: string; brand?: string };
 
 type Reader = 'phone' | 'gemini';
 type LabelPhoto = { path: string; base64: string };
+type PickedAsset = { uri: string; width: number; height: number };
 
 type Stage =
   | { kind: 'pick' }
+  | { kind: 'crop'; asset: PickedAsset }
   | ({ kind: 'reading'; by: Reader } & LabelPhoto)
   | ({ kind: 'illegible' } & LabelPhoto)
   | ({ kind: 'failed'; message: string } & LabelPhoto)
@@ -37,8 +40,8 @@ const READER_NOTE: Record<Reader, string> = {
 
 type Problem = { title: string; message: string; openSettings?: boolean };
 
-// allowsEditing opens Android's crop screen so only the ingredient list is sent: less noise, smaller upload.
-const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, quality: 1 };
+// Cropping is handled in-app via ImageCropper so handles stay inset from the screen edges.
+const PICKER_OPTIONS: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false, quality: 1 };
 
 const TIPS = ['Crop to just the ingredient list', 'Fill the frame and keep it sharp', 'Tilt away from glare on shiny packaging'];
 
@@ -108,8 +111,13 @@ export default function Photo() {
     const result = fromCamera ? await ImagePicker.launchCameraAsync(PICKER_OPTIONS) : await ImagePicker.launchImageLibraryAsync(PICKER_OPTIONS);
     if (result.canceled || !result.assets[0]) return;
     if ('path' in stage) discardLabelPhoto(stage.path);
+    setStage({ kind: 'crop', asset: result.assets[0] });
+  };
+
+  const confirmCrop = async (crop: CropRect) => {
+    if (stage.kind !== 'crop') return;
     try {
-      const photo = await prepareLabelPhoto(result.assets[0]);
+      const photo = await prepareLabelPhoto(stage.asset, crop);
       await readOnPhone(photo);
     } catch (e) {
       setStage({ kind: 'pick' });
@@ -166,6 +174,10 @@ export default function Photo() {
     ) : (
       pickButtons
     );
+
+  if (stage.kind === 'crop') {
+    return <ImageCropper asset={stage.asset} onConfirm={confirmCrop} onCancel={() => setStage({ kind: 'pick' })} />;
+  }
 
   return (
     <Screen footer={footer}>
