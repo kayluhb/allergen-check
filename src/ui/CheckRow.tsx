@@ -1,9 +1,14 @@
-import { Link } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CheckRecord } from '../core/types';
-import { colors, space, VERDICT } from './theme';
-import { VerdictPill } from './VerdictBadge';
+import { colors, radius, space, VERDICT } from './theme';
+
+const TILE = 40;
+
+/** Where the row's text starts, so dividers between rows can line up with it. */
+export const CHECK_ROW_INSET = space.lg + TILE + space.md;
 
 const formatDate = (iso: string) => {
   const date = new Date(iso);
@@ -11,30 +16,61 @@ const formatDate = (iso: string) => {
   return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+const fallbackName = ({ source, barcode }: CheckRecord) => {
+  if (source === 'photo') return 'Photographed label';
+  if (source === 'text') return 'Pasted ingredients';
+  return barcode ? `Barcode ${barcode}` : 'Scanned product';
+};
+
+const summary = ({ verdict, matches }: CheckRecord) => {
+  const relevant = verdict === 'contains' ? matches.filter((m) => m.level === 'definite') : matches;
+  const allergens = [...new Set(relevant.map((m) => m.allergen))].join(', ');
+  if (verdict === 'contains' && allergens) return `Contains ${allergens}`;
+  if (verdict === 'check' && allergens) return `Check for ${allergens}`;
+  return VERDICT[verdict].label;
+};
+
 export function CheckRow({ check }: { check: CheckRecord }) {
+  const v = VERDICT[check.verdict];
+  const name = check.productName || fallbackName(check);
+  const verdictText = summary(check);
+  const date = formatDate(check.createdAt);
+
   return (
-    <Link href={`/result/${check.id}`} asChild>
-      <Pressable style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-        <View style={[styles.bar, { backgroundColor: VERDICT[check.verdict].color }]} />
-        <View style={styles.body}>
-          <Text style={styles.name} numberOfLines={1}>
-            {check.productName || 'Unnamed product'}
-          </Text>
-          <Text style={styles.meta} numberOfLines={1}>
-            {[check.brand, formatDate(check.createdAt)].filter(Boolean).join(', ')}
-          </Text>
-        </View>
-        <VerdictPill verdict={check.verdict} />
-      </Pressable>
-    </Link>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[name, check.brand, verdictText, date].filter(Boolean).join(', ')}
+      onPress={() => router.push(`/result/${check.id}`)}
+      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+    >
+      <View style={[styles.tile, { backgroundColor: v.tint }]}>
+        <Ionicons name={v.icon} size={22} color={v.color} />
+      </View>
+      <View style={styles.body}>
+        <Text style={styles.name} numberOfLines={1}>
+          {name}
+          {check.brand ? <Text style={styles.brand}>{`  ${check.brand}`}</Text> : null}
+        </Text>
+        <Text style={[styles.verdict, { color: v.color }]} numberOfLines={1}>
+          {verdictText}
+        </Text>
+      </View>
+      <View style={styles.trailing}>
+        <Text style={styles.date}>{date}</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.faint} />
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: 14, paddingRight: space.lg, backgroundColor: colors.surface },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, minHeight: 64, backgroundColor: colors.surface },
   pressed: { backgroundColor: colors.sunken },
-  bar: { width: 4, alignSelf: 'stretch', borderTopRightRadius: 2, borderBottomRightRadius: 2 },
-  body: { flex: 1, gap: 2, paddingLeft: space.xs },
+  tile: { width: TILE, height: TILE, borderRadius: radius.sm + 2, alignItems: 'center', justifyContent: 'center' },
+  body: { flex: 1, gap: 2 },
   name: { fontSize: 16, lineHeight: 21, fontWeight: '600', color: colors.text },
-  meta: { fontSize: 13, lineHeight: 18, color: colors.muted },
+  brand: { fontSize: 14, fontWeight: '400', color: colors.muted },
+  verdict: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  trailing: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  date: { fontSize: 13, lineHeight: 18, color: colors.faint },
 });

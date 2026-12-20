@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CheckRecord, Verdict } from '../core/types';
 import { listChecks } from '../db/checks';
-import { CheckRow } from '../ui/CheckRow';
+import { CHECK_ROW_INSET, CheckRow } from '../ui/CheckRow';
 import { colors, radius, space, type, VERDICT } from '../ui/theme';
 
 const FILTERS: (Verdict | 'all')[] = ['all', 'contains', 'check', 'unknown', 'clear'];
@@ -74,7 +74,11 @@ export default function History() {
             <CheckRow check={item} />
           </View>
         )}
-        ItemSeparatorComponent={() => <View style={styles.divider} />}
+        ItemSeparatorComponent={() => (
+          <View style={styles.dividerWrap}>
+            <View style={styles.divider} />
+          </View>
+        )}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + space.xl }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -125,7 +129,8 @@ const styles = StyleSheet.create({
   item: { backgroundColor: colors.surface, overflow: 'hidden' },
   first: { borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md },
   last: { borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  dividerWrap: { backgroundColor: colors.surface },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: CHECK_ROW_INSET },
   empty: { alignItems: 'center', gap: space.sm, paddingVertical: space.xxl, paddingHorizontal: space.xl },
   emptyText: { color: colors.muted, textAlign: 'center' },
 });

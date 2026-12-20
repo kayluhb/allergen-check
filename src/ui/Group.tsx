@@ -4,8 +4,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, space, type, type IconName } from './theme';
 
+type GroupProps = { title?: string; action?: ReactNode; footnote?: string; dividerInset?: number; children: ReactNode };
+
 /** A titled white panel. Direct children are separated by hairlines. */
-export function Group({ title, action, footnote, children }: { title?: string; action?: ReactNode; footnote?: string; children: ReactNode }) {
+export function Group({ title, action, footnote, dividerInset = space.lg, children }: GroupProps) {
   const items = Children.toArray(children).filter(Boolean);
   return (
     <View style={styles.wrap}>
@@ -18,7 +20,7 @@ export function Group({ title, action, footnote, children }: { title?: string; a
       <View style={styles.panel}>
         {items.map((child, i) => (
           <Fragment key={i}>
-            {i > 0 ? <View style={styles.divider} /> : null}
+            {i > 0 ? <View style={[styles.divider, { marginLeft: dividerInset }]} /> : null}
             {child}
           </Fragment>
         ))}
@@ -58,7 +60,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.xs, minHeight: 28 },
   title: { ...type.heading },
   panel: { backgroundColor: colors.surface, borderRadius: radius.md, overflow: 'hidden' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: space.lg },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   footnote: { paddingHorizontal: space.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: 14, minHeight: 56 },
   pressed: { backgroundColor: colors.sunken },

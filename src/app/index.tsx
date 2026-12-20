@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CheckRecord } from '../core/types';
 import { listChecks } from '../db/checks';
 import { listTerms } from '../db/terms';
-import { CheckRow } from '../ui/CheckRow';
+import { CHECK_ROW_INSET, CheckRow } from '../ui/CheckRow';
 import { Group } from '../ui/Group';
 import { colors, radius, space, type, type IconName } from '../ui/theme';
 
@@ -101,6 +101,7 @@ export default function Home() {
       ) : (
         <Group
           title="Recent"
+          dividerInset={CHECK_ROW_INSET}
           action={
             <Text accessibilityRole="link" style={styles.seeAll} onPress={() => router.push('/history')}>
               See all
